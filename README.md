@@ -58,3 +58,7 @@ Check available Template releases using `node .github/components/quality/templat
 See [CI implementation](.github/components/README.md), [workspace dependencies](dependencies/README.md), and [documentation](content/docs/index.md).
 
 The comparison specimens adapt the [Roblox Creator Hub source](https://github.com/Roblox/creator-docs/tree/47ec857d6a0805124d089d3a2f68d970ccbf70d0) under its CC BY 4.0 and MIT licenses. [Attribution and licenses](content/images/reference-sources/ATTRIBUTION.txt).
+
+## Publication configuration contracts
+
+The [schemas directory](schemas/README.md) contains local pinned contracts. New projects can begin authoring a [DevForum topic](content/devforum/main/topic.md) without a topic ID. Its disabled destination configuration is in [config/publishing/devforum/main.json](config/publishing/devforum/main.json). The disabled [Roblox example](config/publishing/roblox/example.json) declares a model source and optional asset ID. Replace the example source path before enabling. These are configuration scaffolds; Template's publication workflow does not yet execute either target. Credentials belong to protected environments or explicitly selected organization secrets, not JSON files.

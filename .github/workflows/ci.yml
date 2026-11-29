@@ -20,6 +20,10 @@ jobs:
         with:
           node-version: '24'
       - run: node dependencies/packages/core/dependencyLoader/index.ts
+      - name: Validate publication configuration and schemas
+        run: |
+          node .github/components/quality/setup/publicationConfig.cjs
+          node --test .github/components/quality/setup/publicationConfig.test.cjs
       - name: Verify workflow dependency lock
         run: node dependencies/packages/core/dependencyLoader/index.ts --exec tools.actionsLock --verify-local
       - name: Independent tooling tests
