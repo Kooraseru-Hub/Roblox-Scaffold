@@ -9,6 +9,6 @@
     "dependencies/packages/**",
     "rules/**",
     ".vscode/**",
-    "config/**"
+    "schemas/**"
   ]
 }
