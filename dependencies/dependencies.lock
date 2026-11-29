@@ -310,10 +310,10 @@
     },
     "tools.documentation": {
       "provider": "git-source",
-      "fingerprint": "40dea1e2e0d5bb8f392b368ad046f20e473f5e36b91d85125f200ddeb1ed0dba",
+      "fingerprint": "f94efe991fd10ab921edede78e9721ee6d72c6c9776b10edd8bba20c5e9d6194",
       "resolution": {
         "repository": "Kooraseru-Hub/Documentation",
-        "commit": "ae0bd524438f37008a85e9d7b2bba05ee077a807",
+        "commit": "dcd91f2cdaf194255943301674f811a0c294cf3a",
         "sourcePath": "package"
       }
     }
