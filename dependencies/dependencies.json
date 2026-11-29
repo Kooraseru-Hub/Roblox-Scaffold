@@ -185,7 +185,7 @@
       "provider": "git-source",
       "options": {
         "repository": "Kooraseru-Hub/Documentation",
-        "commit": "10098c0d80396a92945d3ad88b52391c683500d8",
+        "commit": "ae0bd524438f37008a85e9d7b2bba05ee077a807",
         "sourcePath": "package",
         "packagePath": "packages/documentation",
         "entry": "build/renderer/build.cjs"
