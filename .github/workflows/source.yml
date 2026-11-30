@@ -1,5 +1,5 @@
 name: Validate Source
-run-name: Validate accepted source · ${{ github.ref_name }}
+run-name: "Validate accepted source · ${{ github.ref_name }}"
 on:
   push:
     branches: [source]
@@ -14,6 +14,7 @@ jobs:
   shared-app:
     name: Verify shared credentials
     needs: build
+    if: github.ref_name == github.event.repository.default_branch
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

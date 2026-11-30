@@ -1,5 +1,5 @@
 name: Close Pull Request
-run-name: Close PR #${{ github.event.pull_request.number }}
+run-name: "Close PR #${{ github.event.pull_request.number }}"
 on:
   pull_request_target:
     types: [closed]
