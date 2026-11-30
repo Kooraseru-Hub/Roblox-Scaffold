@@ -11,6 +11,12 @@ workflows:
         - 'kooraseru-hub/ci-packages@1339cccda7451615ea5309a55995611068b9364f'
         - 'kooraseru-hub/ci-packages@149cd7f2159634802ea1ad2f57624c4d36c86978'
     '.github/workflows/close.yml': []
+    '.github/workflows/github.yml':
+        - 'actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346'
+        - 'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333'
+        - 'actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1'
+        - 'actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9'
+        - 'kooraseru-hub/ci-packages@1339cccda7451615ea5309a55995611068b9364f'
     '.github/workflows/maintenance.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
         - 'actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1'
@@ -24,11 +30,7 @@ workflows:
         - 'kooraseru-hub/ci-packages@1339cccda7451615ea5309a55995611068b9364f'
     '.github/workflows/publish.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
-        - 'actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346'
-        - 'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333'
         - 'actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1'
-        - 'actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9'
-        - 'kooraseru-hub/ci-packages@1339cccda7451615ea5309a55995611068b9364f'
         - 'kooraseru-hub/ci-packages@149cd7f2159634802ea1ad2f57624c4d36c86978'
     '.github/workflows/retire.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
