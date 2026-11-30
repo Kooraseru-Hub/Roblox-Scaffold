@@ -4,7 +4,7 @@ A reusable development workspace for applications, packages, and Luau projects. 
 
 ## Get started
 
-1. Create a repository using [Template](https://github.com/Kooraseru/Template), clone it, and install Node.js 24 and Git.
+1. Create a repository using [Template](https://github.com/Kooraseru-Hub/Template), clone it, and install Node.js 24 and Git.
 2. Run the readiness check and dependency setup:
 
    ```sh
@@ -62,3 +62,9 @@ The comparison specimens adapt the [Roblox Creator Hub source](https://github.co
 ## Publication configuration contracts
 
 The [schemas directory](schemas/README.md) contains local pinned contracts. New projects can begin authoring a [DevForum topic](content/devforum/main/topic.md) without a topic ID. Its disabled destination configuration is in [config/publishing/devforum/main.json](config/publishing/devforum/main.json). The disabled [Roblox example](config/publishing/roblox/example.json) declares a model source and optional asset ID. Replace the example source path before enabling. These are configuration scaffolds; Template's publication workflow does not yet execute either target. Credentials belong to protected environments or explicitly selected organization secrets, not JSON files.
+
+### Organization credentials and temporary documentation previews
+
+Template now lives at `Kooraseru-Hub/Template`. The automatic same-repository PR preview build is credential-free; the trusted default-branch PR Results workflow deploys the verified artifact to the configured Cloudflare Pages Direct Upload project and retires the alias when the PR closes. Manual branch preview builds use the same upstream Documentation renderer. Keep each consumer's own Cloudflare project and domain in `config/targets.toml` to avoid PR alias collisions.
+
+The preview publisher reads organization secret `CLOUDFLARE_PAGES_API_TOKEN` and variable `CLOUDFLARE_ACCOUNT_ID` in its credential-bearing step. The internal Wrangler variable remains `CLOUDFLARE_API_TOKEN`. Give the token access to the intended Pages account. The organization App is identified by `APP_ID` and authenticated by `APP_PRIVATE_KEY`; after successful default-branch CI a separate trusted job verifies its ownership and installation, mints a single-repository metadata-only token and revokes it. Existing GitHub Actions bot comments intentionally retain `github.token` so they can be updated and retired by their original author. No App credentials are injected into PR builds. These checks do not configure or delete remote credentials, and do not change live release publication policy.

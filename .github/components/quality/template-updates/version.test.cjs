@@ -6,10 +6,10 @@ const os = require("node:os");
 const path = require("node:path");
 const { parseVersion, compareVersion, latestRelease, status, check } = require("./version.cjs");
 
-const config = { schema: 1, upstream: "Kooraseru/Template", installed: "2.0.0", revision: null,
+const config = { schema: 1, upstream: "Kooraseru-Hub/Template", installed: "2.0.0", revision: null,
   channel: "stable", managed: ["ci/**"] };
 const make = tag_name => ({ tag_name, draft: false, prerelease: false,
-  html_url: "https://github.com/Kooraseru/Template/releases/tag/" + tag_name });
+  html_url: "https://github.com/Kooraseru-Hub/Template/releases/tag/" + tag_name });
 
 test("versions compare numerically, including prereleases", () => {
   assert.ok(compareVersion("1.10.0", "1.9.9") > 0);
