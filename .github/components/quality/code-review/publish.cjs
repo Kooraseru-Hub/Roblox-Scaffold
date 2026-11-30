@@ -44,9 +44,12 @@ function api(endpoint, paginated = false) {
 
 // Only reconcile threads created by our own review publisher. Never resolve
 // a human discussion, even when the original bot finding has disappeared.
-function owned(thread) {
+function owned(thread, appSlug = "") {
   const first = thread.comments?.nodes?.[0];
-  return first && ["github-actions", "github-actions[bot]"].includes(first.author?.login) &&
+  const login = first?.author?.login;
+  const legacy = ["github-actions", "github-actions[bot]"].includes(login);
+  const app = /^[a-z0-9][a-z0-9-]*$/i.test(appSlug) && login?.toLowerCase() === (appSlug + "[bot]").toLowerCase();
+  return first && (legacy || app) &&
     /^<!-- template-review:[a-f0-9]{64} -->\n/.test(first.body || "");
 }
 
@@ -54,7 +57,7 @@ function signature(file, line, body) {
   return JSON.stringify([file, line, body.replace(/^<!-- template-review:[a-f0-9]{64} -->\n/, "")]);
 }
 
-function reconcile(desired, threads, complete, files) {
+function reconcile(desired, threads, complete, files, appSlug = "") {
   const remaining = new Map(desired);
   const wanted = new Map([...desired].map(([key, item]) => [signature(item.path, item.line, item.body), key]));
   const covered = new Set();
@@ -66,7 +69,7 @@ function reconcile(desired, threads, complete, files) {
     Number(b.comments.totalCount > 1) - Number(a.comments.totalCount > 1) ||
     Number(a.isResolved) - Number(b.isResolved));
   for (const thread of ordered) {
-    if (!owned(thread)) continue;
+    if (!owned(thread, appSlug)) continue;
     const root = thread.comments.nodes[0];
     const key = !thread.isOutdated && Number.isInteger(thread.line) && thread.diffSide === "RIGHT"
       ? wanted.get(signature(thread.path, thread.line, root.body)) : undefined;
@@ -164,7 +167,9 @@ function main(env = process.env) {
   if (pull.state !== "open" || pull.head.sha !== sha) return;
   const complete = completeReports === reportNames.length && files.length === pull.changed_files;
   const desired = commentsFor(findings, files);
-  const plan = reconcile(desired, reviewThreads(repository, pr), complete, files);
+  const appSlug = env.REVIEW_APP_SLUG || "";
+  if (!/^[a-z0-9][a-z0-9-]*$/i.test(appSlug)) throw new Error("Missing authenticated review App identity");
+  const plan = reconcile(desired, reviewThreads(repository, pr), complete, files, appSlug);
   // Resolve before posting replacements. Recheck the head before every write.
   // Query each candidate again so a newly added human reply is not closed.
   for (const id of plan.resolve) {
@@ -174,7 +179,7 @@ function main(env = process.env) {
         comments(first:1) { totalCount nodes { body author { login } } }
       }
     } }`, { id }).node;
-    if (!current || current.isResolved || current.comments.totalCount !== 1 || !owned(current)) continue;
+    if (!current || current.isResolved || current.comments.totalCount !== 1 || !owned(current, appSlug)) continue;
     if (!isCurrent()) return;
     if (current.viewerCanResolve === false) {
       console.log("Obsolete bot thread requires manual resolution.");
@@ -199,7 +204,7 @@ function submitReviews(comments, isCurrent, submit) {
   }
 }
 
-module.exports = { commentsFor, submitReviews, reconcile, resolveThread };
+module.exports = { commentsFor, submitReviews, reconcile, resolveThread, owned };
 if (require.main === module) {
   try { main(); }
   catch (error) { console.error("Could not publish inline review findings:", error.message || error); process.exitCode = 1; }

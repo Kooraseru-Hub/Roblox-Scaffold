@@ -34,6 +34,7 @@ jobs:
           node --test dependencies/packages/checks/ruleLinter/policy.test.cjs
           node --test .github/components/quality/rules-audit/audit.test.cjs .github/components/quality/code-review/review.test.cjs .github/components/quality/workflows/hosts.test.cjs
           node dependencies/packages/checks/testSuites/run.cjs
+          node --test tests/ci/shared-credentials.test.cjs
           node --test .github/components/quality/setup/readiness.test.cjs .github/components/quality/template-updates/version.test.cjs
       - name: Repository configuration
         run: |
