@@ -1,0 +1,10 @@
+{
+  "title": "Close pull request",
+  "jobs": {
+    "retire": {
+      "label": "Retire preview",
+      "jobName": "Retire preview",
+      "failure": "Inspect preview deployment logs and reconcile the closed pull request using the manual Preview workflow."
+    }
+  }
+}

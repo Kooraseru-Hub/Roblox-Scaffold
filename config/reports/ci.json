@@ -14,12 +14,9 @@
       "group": "Validation"
     },
     "build": {
-      "label": "Build",
-      "failure": "Inspect build failures and dependencies.",
-      "dependsOn": [
-        "matrix"
-      ],
-      "group": "Build"
+      "label": "Build and tests",
+      "group": "Build",
+      "failure": "Inspect the failing build, host test, documentation or release rehearsal job."
     },
     "test": {
       "label": "Tests",

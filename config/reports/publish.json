@@ -49,6 +49,16 @@
         "build"
       ],
       "failure": "Inspect the release, generated branch or Pages job logs. Correct the specific failure before retrying the selected operation."
+    },
+    "shared-app": {
+      "label": "Shared credentials",
+      "jobName": "Verify shared credentials",
+      "group": "Initialization",
+      "dependsOn": [
+        "build"
+      ],
+      "failure": "Inspect the organization App installation and Cloudflare project verification.",
+      "skip": "Only verified on source pushes"
     }
   },
   "quality": true
