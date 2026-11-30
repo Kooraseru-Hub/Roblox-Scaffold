@@ -130,7 +130,6 @@ async function main(args = process.argv.slice(2)) {
   if (args.some(arg => arg !== "--json")) throw new Error("Usage: node .github/components/quality/template-updates/version.cjs [--json]");
   const result = await check();
   const report = describe(result);
-  if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, "\n" + report);
   if (args.includes("--json")) process.stdout.write(JSON.stringify(result) + "\n");
   else process.stdout.write(report);
   if (result.reason) console.error("::warning::Template update status unavailable: " + result.reason);

@@ -4,7 +4,8 @@
     "build": {
       "label": "Build and validation",
       "failure": "Inspect the failing build or validation step, correct the source, and rerun CI.",
-      "dependsOn": []
+      "dependsOn": [],
+      "group": "Build and validation"
     },
     "releases": {
       "label": "GitHub releases",
@@ -12,7 +13,8 @@
       "dependsOn": [
         "build"
       ],
-      "skip": "Not requested by this operation"
+      "skip": "Not requested by this operation",
+      "group": "GitHub"
     },
     "branches": {
       "label": "Generated branches",
@@ -20,14 +22,16 @@
       "dependsOn": [
         "build"
       ],
-      "skip": "Not requested by this operation"
+      "skip": "Not requested by this operation",
+      "group": "GitHub"
     },
     "pages-artifact": {
       "label": "Pages artifact",
       "failure": "Inspect the documentation build artifact and correct missing or invalid files.",
       "dependsOn": [
         "build"
-      ]
+      ],
+      "group": "GitHub"
     },
     "pages": {
       "label": "GitHub Pages",
@@ -35,7 +39,9 @@
       "dependsOn": [
         "pages-artifact"
       ],
-      "skip": "Not requested by this operation"
+      "skip": "Not requested by this operation",
+      "group": "GitHub"
     }
-  }
+  },
+  "quality": true
 }

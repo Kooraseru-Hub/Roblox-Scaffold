@@ -252,6 +252,9 @@ jobs:
     if: ${{ always() }}
     needs: [validate, matrix, build, test, documentation, releases, branches]
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         if: github.workflow == 'CI'
@@ -261,11 +264,13 @@ jobs:
         if: github.workflow == 'CI'
         with:
           node-version: '24'
-      - uses: Kooraseru-Hub/CI-Packages/packages/reporting@f9d902fd8274056a7802544b046723aa914a8bfc
+      - uses: Kooraseru-Hub/CI-Packages/packages/reporting@149cd7f2159634802ea1ad2f57624c4d36c86978
         if: github.workflow == 'CI'
         with:
           results: ${{ toJSON(needs) }}
-          config: config/reporting/ci.json
+          config: config/reports/ci.json
+        env:
+          GH_TOKEN: ${{ github.token }}
       - env:
           RESULTS: ${{ toJSON(needs) }}
         run: jq -e 'all(.[]; .result == "success")' <<< "$RESULTS"
