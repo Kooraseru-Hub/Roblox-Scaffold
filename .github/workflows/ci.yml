@@ -1,4 +1,5 @@
 name: CI
+run-name: PR #${{ github.event.pull_request.number }} · ${{ github.event.pull_request.title }}
 on:
   pull_request:
   workflow_call:
@@ -6,52 +7,9 @@ permissions:
   contents: read
 jobs:
   validate:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
-        with:
-          node-version: '24'
-      - run: node dependencies/packages/core/dependencyLoader/index.ts
-      - name: Validate publication configuration and schemas
-        run: |
-          node .github/components/quality/setup/publicationConfig.cjs
-          node --test .github/components/quality/setup/publicationConfig.test.cjs
-      - name: Verify workflow dependency lock
-        run: node dependencies/packages/core/dependencyLoader/index.ts --exec tools.actionsLock --verify-local
-      - name: Independent tooling tests
-        run: |
-          node --test .github/components/quality/code-review/summary.test.cjs
-          node --test dependencies/packages/core/dependencyLoader/*.test.ts
-          node --test dependencies/packages/editor/editorIntegration/*.test.cjs dependencies/packages/editor/mcpServer/*.test.cjs
-          node --test dependencies/packages/checks/ruleLinter/policy.test.cjs
-          node --test .github/components/quality/rules-audit/audit.test.cjs .github/components/quality/code-review/review.test.cjs .github/components/quality/workflows/hosts.test.cjs
-          node dependencies/packages/checks/testSuites/run.cjs
-          node --test tests/ci/shared-credentials.test.cjs
-          node --test .github/components/quality/setup/readiness.test.cjs .github/components/quality/template-updates/version.test.cjs
-      - name: Repository configuration
-        run: |
-          node .github/components/quality/setup/readiness.cjs
-          dependencies/managed/bin/lute/lute run .github/components/work/maintenance.luau
-      - name: Code review
-        run: node .github/components/quality/code-review/review.cjs
-      - name: Rules audit
-        if: ${{ !cancelled() }}
-        run: node .github/components/quality/rules-audit/audit.cjs
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: ${{ !cancelled() }}
-        with:
-          name: code-review-findings
-          path: build/code-review
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: ${{ !cancelled() }}
-        with:
-          name: rules-audit-findings
-          path: build/rules-audit
+    uses: ./.github/workflows/validate.yml
+    permissions:
+      contents: read
   build:
     uses: ./.github/workflows/build.yml
     permissions:

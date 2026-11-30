@@ -19,6 +19,7 @@ jobs:
       - id: hosts
         run: echo "matrix=$(node .github/components/quality/workflows/hosts.cjs)" >> "$GITHUB_OUTPUT"
   build:
+    name: Compile (${{ matrix.host.id }})
     needs: matrix
     strategy:
       fail-fast: false
@@ -45,6 +46,7 @@ jobs:
           path: build/artifacts/application/${{ matrix.host.file }}
           if-no-files-found: error
   test:
+    name: Test (${{ matrix.host.id }})
     needs: [matrix, build]
     strategy:
       fail-fast: false

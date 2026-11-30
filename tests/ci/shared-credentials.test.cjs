@@ -12,8 +12,8 @@ test("all Cloudflare preview transports use the shared secret without changing t
 });
 test("the PR build does not receive publication credentials and only trusted default-branch CI verifies the App",()=>{
  const review=workflow("review");
- const job=workflow("publish").split("\n  shared-app:\n")[1].split("\n  github:\n")[0];
- for(const condition of ["needs: build","github.event_name == 'push'","github.ref_name == github.event.repository.default_branch"])assert.ok(job.includes(condition));
+ const job=workflow("source").split("\n  shared-app:\n")[1].split("\n  report:\n")[0];
+ for(const condition of ["needs: build"])assert.ok(job.includes(condition));
  assert.match(job,/uses: actions\/create-github-app-token@[a-f0-9]{40}/);
  assert.match(job,/private-key: \$\{\{ secrets\.APP_PRIVATE_KEY \}\}/);
  assert.match(job,/permission-metadata: read/);
@@ -39,4 +39,19 @@ test("trusted inline reviews use scoped App authentication and the authenticated
  assert.doesNotMatch(source,/skip-token-revoke: true/);
  assert.doesNotMatch(source,/^\s+(owner|repositories):/m);
  assert.doesNotMatch(workflow("ci"),/create-github-app-token/);
+});
+
+test("automatic graph has only the isolated PR feedback handoff",()=>{
+ const files=fs.readdirSync(path.join(root,".github/workflows")).filter(x=>x.endsWith(".yml"));
+ assert.deepEqual(files.filter(x=>/^  workflow_run:/m.test(workflow(x.slice(0,-4)))),["review.yml"]);
+ for(const name of ["validate","build","github"]){
+  assert.match(workflow(name),/^  workflow_call:/m);
+  assert.doesNotMatch(workflow(name),/^  (push|pull_request|pull_request_target|workflow_run|release|workflow_dispatch):/m);
+ }
+ for(const name of ["validate","build"])assert.doesNotMatch(workflow(name),/secrets\.(APP_PRIVATE_KEY|CLOUDFLARE_PAGES_API_TOKEN)/);
+ assert.match(workflow("close"),/pull_request_target:\n    types: \[closed\]/);
+ assert.match(workflow("close"),/ref: \$\{\{ github\.sha \}\}/);
+ assert.doesNotMatch(workflow("close"),/ref: \$\{\{ github\.event\.pull_request\.head/);
+ assert.match(workflow("source"),/^  push:\n    branches: \[source\]/m);
+ assert.doesNotMatch(workflow("publish"),/^  (push|pull_request):/m);
 });

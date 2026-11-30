@@ -1,0 +1,90 @@
+name: Validate Source
+run-name: Validate accepted source · ${{ github.ref_name }}
+on:
+  push:
+    branches: [source]
+permissions:
+  contents: read
+jobs:
+  build:
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+      actions: read
+  shared-app:
+    name: Verify shared credentials
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24'
+      - name: Create repository-scoped App token
+        id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ vars.APP_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          permission-metadata: read
+      - name: Verify organization App installation
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          APP_SLUG: ${{ steps.app.outputs.app-slug }}
+        run: |
+          gh api /installation/repositories --paginate --slurp | jq -e \
+            --arg repo "$GITHUB_REPOSITORY" --arg id "$GITHUB_REPOSITORY_ID" \
+            'length == 1 and .[0].total_count == 1 and (.[0].repositories | length == 1 and .[0].full_name == $repo and (.[0].id | tostring) == $id)' >/dev/null
+          printf 'Verified repository-scoped installation for %s\n' "$APP_SLUG"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        if: ${{ !cancelled() }}
+        with:
+          repository: Kooraseru-Hub/CI-Packages
+          ref: 1339cccda7451615ea5309a55995611068b9364f
+          path: build/ci-packages
+          persist-credentials: false
+      - name: Verify Cloudflare preview project access
+        if: ${{ !cancelled() }}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_PAGES_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          node <<'NODE'
+          const {settings}=require('./build/ci-packages/packages/documentation/config.cjs');
+          const {verifyProjectHost}=require('./build/ci-packages/packages/documentation/publish.cjs');
+          (async()=>{
+            const config=settings('config/targets.toml');
+            if(!config.enabled){console.log('Preview target disabled');return;}
+            if(!process.env.CLOUDFLARE_API_TOKEN||!/^[a-f0-9]{32}$/i.test(config.accountId))throw Error('Missing organization Cloudflare token or account ID');
+            const host=await verifyProjectHost(config,process.env);
+            console.log('Cloudflare Pages project verified: '+host);
+          })().catch(error=>{console.error(error.message);process.exitCode=1;});
+          NODE
+  report:
+    name: Execution report
+    if: ${{ always() }}
+    needs: [build, shared-app]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24'
+      - uses: Kooraseru-Hub/CI-Packages/packages/reporting@149cd7f2159634802ea1ad2f57624c4d36c86978
+        with:
+          results: ${{ toJSON(needs) }}
+          config: config/reports/source.json
+        env:
+          GH_TOKEN: ${{ github.token }}
