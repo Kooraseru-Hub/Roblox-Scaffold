@@ -6,7 +6,7 @@ on:
 permissions: {}
 jobs:
   shared-app:
-    name: Verify shared App
+    name: Verify shared credentials
     if: github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == github.event.repository.default_branch && github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -26,6 +26,30 @@ jobs:
           APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
           CI_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: node .github/components/quality/setup/sharedApp.cjs
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        if: ${{ !cancelled() }}
+        with:
+          repository: Kooraseru-Hub/CI-Packages
+          ref: 1339cccda7451615ea5309a55995611068b9364f
+          path: build/ci-packages
+          persist-credentials: false
+      - name: Verify Cloudflare preview project access
+        if: ${{ !cancelled() }}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_PAGES_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          node <<'NODE'
+          const {settings}=require('./build/ci-packages/packages/documentation/config.cjs');
+          const {verifyProjectHost}=require('./build/ci-packages/packages/documentation/publish.cjs');
+          (async()=>{
+            const config=settings('config/targets.toml');
+            if(!config.enabled){console.log('Preview target disabled');return;}
+            if(!process.env.CLOUDFLARE_API_TOKEN||!/^[a-f0-9]{32}$/i.test(config.accountId))throw Error('Missing organization Cloudflare token or account ID');
+            const host=await verifyProjectHost(config,process.env);
+            console.log('Cloudflare Pages project verified: '+host);
+          })().catch(error=>{console.error(error.message);process.exitCode=1;});
+          NODE
   resolve:
     if: github.event.workflow_run.event == 'pull_request' && contains(fromJSON('["success","failure"]'), github.event.workflow_run.conclusion)
     runs-on: ubuntu-latest

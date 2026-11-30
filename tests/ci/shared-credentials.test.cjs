@@ -15,6 +15,8 @@ test("the PR build does not receive publication credentials and only trusted def
  const job=review.split("\n  shared-app:\n")[1].split("\n  resolve:\n")[0];
  for(const condition of ["workflow_run.event == 'push'","workflow_run.conclusion == 'success'","workflow_run.head_branch == github.event.repository.default_branch","workflow_run.head_repository.full_name == github.repository"])assert.ok(job.includes(condition));
  assert.match(job,/APP_PRIVATE_KEY: \$\{\{ secrets\.APP_PRIVATE_KEY \}\}/);
+ assert.match(job,/verifyProjectHost/);
+ assert.match(job,/CLOUDFLARE_API_TOKEN: \$\{\{ secrets\.CLOUDFLARE_PAGES_API_TOKEN \}\}/);
  assert.match(job,/APP_ID: \$\{\{ vars\.APP_ID \}\}/);
  assert.doesNotMatch(workflow("ci"),/secrets\.(APP_PRIVATE_KEY|CLOUDFLARE_PAGES_API_TOKEN)/);
  assert.match(review,/GH_TOKEN: \$\{\{ github\.token \}\}/);
