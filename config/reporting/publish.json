@@ -1,0 +1,41 @@
+{
+  "title": "Publication execution report",
+  "jobs": {
+    "build": {
+      "label": "Build and validation",
+      "failure": "Inspect the failing build or validation step, correct the source, and rerun CI.",
+      "dependsOn": []
+    },
+    "releases": {
+      "label": "GitHub releases",
+      "failure": "Inspect release definitions, tags and generated assets. Correct the release source and dispatch Publish with target releases.",
+      "dependsOn": [
+        "build"
+      ],
+      "skip": "Not requested by this operation"
+    },
+    "branches": {
+      "label": "Generated branches",
+      "failure": "Inspect the generated branch artifact, current destination branch and expected heads. Reconcile conflicting updates before dispatching target branches.",
+      "dependsOn": [
+        "build"
+      ],
+      "skip": "Not requested by this operation"
+    },
+    "pages-artifact": {
+      "label": "Pages artifact",
+      "failure": "Inspect the documentation build artifact and correct missing or invalid files.",
+      "dependsOn": [
+        "build"
+      ]
+    },
+    "pages": {
+      "label": "GitHub Pages",
+      "failure": "Inspect the deployment step and repository Pages settings. Correct configuration and dispatch target pages.",
+      "dependsOn": [
+        "pages-artifact"
+      ],
+      "skip": "Not requested by this operation"
+    }
+  }
+}

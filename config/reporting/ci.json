@@ -1,0 +1,45 @@
+{
+  "title": "CI execution report",
+  "jobs": {
+    "validate": {
+      "label": "Validation and code review",
+      "failure": "Inspect failed validation, lint or configuration checks and push the correction.",
+      "dependsOn": []
+    },
+    "matrix": {
+      "label": "Test matrix",
+      "failure": "Inspect platform and test-discovery configuration.",
+      "dependsOn": []
+    },
+    "build": {
+      "label": "Build",
+      "failure": "Inspect build failures and dependencies.",
+      "dependsOn": [
+        "matrix"
+      ]
+    },
+    "test": {
+      "label": "Tests",
+      "failure": "Inspect failing test suites and their build artifacts.",
+      "dependsOn": [
+        "matrix",
+        "build"
+      ]
+    },
+    "documentation": {
+      "label": "Documentation build",
+      "failure": "Inspect authored documents and renderer errors.",
+      "dependsOn": []
+    },
+    "releases": {
+      "label": "Release rehearsal",
+      "failure": "Inspect release definitions, tags and generated artifacts.",
+      "dependsOn": []
+    },
+    "branches": {
+      "label": "Branch rehearsal",
+      "failure": "Inspect generated branch files and publication configuration.",
+      "dependsOn": []
+    }
+  }
+}
