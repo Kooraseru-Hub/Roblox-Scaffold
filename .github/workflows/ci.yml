@@ -253,6 +253,19 @@ jobs:
     needs: [validate, matrix, build, test, documentation, releases, branches]
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        if: github.workflow == 'CI'
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        if: github.workflow == 'CI'
+        with:
+          node-version: '24'
+      - uses: Kooraseru-Hub/CI-Packages/packages/reporting@f9d902fd8274056a7802544b046723aa914a8bfc
+        if: github.workflow == 'CI'
+        with:
+          results: ${{ toJSON(needs) }}
+          config: config/reporting/ci.json
       - env:
           RESULTS: ${{ toJSON(needs) }}
         run: jq -e 'all(.[]; .result == "success")' <<< "$RESULTS"
