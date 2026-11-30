@@ -4,19 +4,22 @@
     "validate": {
       "label": "Validation and code review",
       "failure": "Inspect failed validation, lint or configuration checks and push the correction.",
-      "dependsOn": []
+      "dependsOn": [],
+      "group": "Validation"
     },
     "matrix": {
       "label": "Test matrix",
       "failure": "Inspect platform and test-discovery configuration.",
-      "dependsOn": []
+      "dependsOn": [],
+      "group": "Validation"
     },
     "build": {
       "label": "Build",
       "failure": "Inspect build failures and dependencies.",
       "dependsOn": [
         "matrix"
-      ]
+      ],
+      "group": "Build"
     },
     "test": {
       "label": "Tests",
@@ -24,22 +27,27 @@
       "dependsOn": [
         "matrix",
         "build"
-      ]
+      ],
+      "group": "Test"
     },
     "documentation": {
       "label": "Documentation build",
       "failure": "Inspect authored documents and renderer errors.",
-      "dependsOn": []
+      "dependsOn": [],
+      "group": "Build"
     },
     "releases": {
       "label": "Release rehearsal",
       "failure": "Inspect release definitions, tags and generated artifacts.",
-      "dependsOn": []
+      "dependsOn": [],
+      "group": "Build"
     },
     "branches": {
       "label": "Branch rehearsal",
       "failure": "Inspect generated branch files and publication configuration.",
-      "dependsOn": []
+      "dependsOn": [],
+      "group": "Build"
     }
-  }
+  },
+  "quality": true
 }

@@ -167,7 +167,6 @@ function main() {
 		version: 1, base, changedFiles: changed ? [...changed].sort() : null,
 		diagnostics: findings, blocking: result.blocking.length,
 	}, text);
-	if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, text);
 	for (const item of result.annotations) annotation(item);
 	console.log("Code review: " + findings.length + " findings, " + result.blocking.length + " blocking");
 	process.exitCode = validationExitCode(result);
