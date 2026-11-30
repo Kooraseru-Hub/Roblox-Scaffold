@@ -75,3 +75,13 @@ test("only GitHub's known thread resolution permission refusal is nonfatal", () 
   assert.equal(resolveThread("test", () => { throw Object.assign(new Error("GraphQL failed"), { stderr: "Resource not accessible by integration" }); }), false);
   assert.throws(() => resolveThread("test", () => { throw new Error("HTTP 500"); }), /HTTP 500/);
 });
+
+test("authenticated App reviews and legacy bot reviews are recognized, not lookalikes", () => {
+  const {owned}=require("./publish.cjs");
+  const root=login=>({comments:{nodes:[{author:{login},body:"<!-- template-review:"+"a".repeat(64)+" -->\nFinding"}]}});
+  assert.equal(owned(root("example-hub[bot]"),"example-hub"),true);
+  assert.equal(owned(root("github-actions[bot]"),"example-hub"),true);
+  assert.equal(owned(root("example-hub"),"example-hub"),false);
+  assert.equal(owned(root("other-app[bot]"),"example-hub"),false);
+  assert.equal(owned(root("example-hub[bot]"),""),false);
+});
