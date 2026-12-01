@@ -1,0 +1,15 @@
+{
+  "$schema": "../../../schemas/publishing/pages.schema.json",
+  "directory": "content/docs",
+  "images": "content/images",
+  "theme": "content/theme.css",
+  "navigation": "config/publishing/pages/navigation.json",
+  "title": "Template",
+  "locales": [
+    "en",
+    "ja-JP",
+    "es-ES",
+    "pt-BR"
+  ],
+  "autoTranslate": true
+}

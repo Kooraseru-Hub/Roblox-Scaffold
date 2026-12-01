@@ -185,10 +185,19 @@
       "provider": "git-source",
       "options": {
         "repository": "Kooraseru-Hub/Documentation",
-        "commit": "dcd91f2cdaf194255943301674f811a0c294cf3a",
+        "commit": "8f0f0bb3c6b125fcae648d36a944788ddf127d97",
         "sourcePath": "package",
         "packagePath": "packages/documentation",
         "entry": "build/renderer/build.cjs"
+      }
+    },
+    "tools.reporting": {
+      "provider": "git-source",
+      "options": {
+        "repository": "Kooraseru-Hub/CI-Packages",
+        "commit": "1ac0212c661c6eaba610404e9bae1ad0db88b65b",
+        "sourcePath": "packages/reporting",
+        "packagePath": "packages/reporting"
       }
     }
   }

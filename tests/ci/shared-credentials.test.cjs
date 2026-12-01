@@ -25,7 +25,7 @@ test("the PR build does not receive publication credentials and only trusted def
  assert.match(review,/GH_TOKEN: \$\{\{ github\.token \}\}/);
 });
 test("manual and automatic preview builds use the same shared documentation renderer",()=>{
- for(const name of ["build","preview"])assert.match(workflow(name),/node dependencies\/managed\/packages\/documentation\/build\/renderer\/build\.cjs/);
+ for(const name of ["build","preview"])assert.match(workflow(name),/node \.github\/components\/documentation\/pages\/build\/run\.cjs/);
 });
 
 test("trusted inline reviews use scoped App authentication and the authenticated bot slug",()=>{
@@ -77,3 +77,31 @@ test("source and publish call reusable stages directly without nesting CI",()=>{
 });
 
 require("../../.github/components/quality/code-review/app-installation.test.cjs");
+
+test("persistent storage is an explicit accepted-branch operation, not a prerequisite for ordinary CI",()=>{
+ const publish=workflow("publish"),storage=publish.split("\n  storage:\n")[1].split("\n  report:\n")[0];
+ assert.match(storage,/inputs\.target == 'storage'/);
+ assert.match(storage,/github\.ref_name == github\.event\.repository\.default_branch/);
+ assert.match(storage,/needs: required/);
+ assert.match(storage,/RCLONE_OAUTH: \$\{\{ secrets\.RCLONE_OAUTH \}\}/);
+ assert.match(storage,/name: persistent-storage-receipt/);
+ assert.doesNotMatch(storage,/rclone (?:sync|purge|delete)|GITHUB_STEP_SUMMARY/);
+ for(const name of ["ci","build","validate","review","source","preview","close"])assert.doesNotMatch(workflow(name),/RCLONE_OAUTH|RCLONE_CLIENT_SECRET/);
+});
+
+
+test("external publication has explicit confirmation and protected credential jobs",()=>{
+ const publish=workflow("publish");
+ const rehearsal=publish.split("\n  external-rehearsal:\n")[1].split("\n  roblox:\n")[0];
+ const roblox=publish.split("\n  roblox:\n")[1].split("\n  devforum:\n")[0];
+ const devforum=publish.split("\n  devforum:\n")[1].split("\n  report:\n")[0];
+ assert.doesNotMatch(rehearsal,/secrets\./);
+ for(const job of [roblox,devforum]){
+  assert.match(job,/inputs\.confirm_external/);
+  assert.match(job,/github\.ref_name == github\.event\.repository\.default_branch/);
+  assert.match(job,/needs: \[required, external-rehearsal\]/);
+ }
+ assert.match(roblox,/environment: roblox-publish/);
+ assert.match(devforum,/environment: ci-devforum/);
+ for(const name of ["ci","build","validate","review","source","preview","close"])assert.doesNotMatch(workflow(name),/secrets\.(ROBLOX_API_KEY|DEVFORUM_USER_API_KEY)/);
+});

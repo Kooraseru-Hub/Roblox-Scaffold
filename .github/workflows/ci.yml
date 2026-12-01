@@ -1,5 +1,5 @@
 name: CI
-run-name: "PR #${{ github.event.pull_request.number }} · ${{ github.event.pull_request.title }}"
+run-name: "PR #${{ github.event.pull_request.number }} - ${{ github.event.pull_request.title }}"
 on:
   pull_request:
   workflow_call:
@@ -33,13 +33,16 @@ jobs:
         if: github.event_name == 'pull_request'
         with:
           node-version: '24'
-      - uses: Kooraseru-Hub/CI-Packages/packages/reporting@06dfa2b0c1d6e4fcba38277f96e9af4ccc93699b
+      - name: load shared reporting package
         if: github.event_name == 'pull_request'
-        with:
-          results: ${{ toJSON(needs) }}
-          config: config/reports/ci.json
+        run: node dependencies/packages/core/dependencyLoader/index.ts --only tools.reporting
+      - name: render execution report
+        if: github.event_name == 'pull_request'
         env:
+          REPORT_RESULTS: ${{ toJSON(needs) }}
+          REPORT_CONFIG: config/reports/ci.json
           GH_TOKEN: ${{ github.token }}
+        run: node .github/components/quality/reporting/execution.cjs
       - env:
           RESULTS: ${{ toJSON(needs) }}
         run: jq -e 'all(.[]; .result == "success")' <<< "$RESULTS"

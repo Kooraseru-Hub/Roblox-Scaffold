@@ -56,9 +56,11 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: '24'
-      - uses: Kooraseru-Hub/CI-Packages/packages/reporting@06dfa2b0c1d6e4fcba38277f96e9af4ccc93699b
-        with:
-          results: ${{ toJSON(needs) }}
-          config: config/reports/close.json
+      - name: load shared reporting package
+        run: node dependencies/packages/core/dependencyLoader/index.ts --only tools.reporting
+      - name: render execution report
         env:
+          REPORT_RESULTS: ${{ toJSON(needs) }}
+          REPORT_CONFIG: config/reports/close.json
           GH_TOKEN: ${{ github.token }}
+        run: node .github/components/quality/reporting/execution.cjs

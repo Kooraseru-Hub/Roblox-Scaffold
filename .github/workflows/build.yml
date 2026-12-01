@@ -11,6 +11,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       hosts: ${{ steps.hosts.outputs.matrix }}
+      has-hosts: ${{ steps.hosts.outputs.has-hosts }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -20,10 +21,14 @@ jobs:
         with:
           node-version: '24'
       - id: hosts
-        run: echo "matrix=$(node .github/components/quality/workflows/hosts.cjs)" >> "$GITHUB_OUTPUT"
+        run: |
+          set -euo pipefail
+          hosts="$(node .github/components/quality/workflows/hosts.cjs)"
+          printf 'matrix=%s\nhas-hosts=%s\n' "$hosts" "$(jq 'length > 0' <<< "$hosts")" >> "$GITHUB_OUTPUT"
   build:
     name: compile (${{ matrix.host.id }})
     needs: matrix
+    if: needs.matrix.outputs.has-hosts == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -51,6 +56,7 @@ jobs:
   test:
     name: test (${{ matrix.host.id }})
     needs: [matrix, build]
+    if: needs.matrix.outputs.has-hosts == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -107,8 +113,8 @@ jobs:
           node-version: '24'
       - name: prepare product rule dependencies
         run: node dependencies/packages/core/dependencyLoader/index.ts
-      - run: node dependencies/managed/packages/documentation/build/renderer/build.cjs
-      - run: test -s build/github/pages/index.html
+      - run: node .github/components/documentation/pages/build/run.cjs
+      - run: node --test .github/components/documentation/pages/build/routes.test.cjs
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: documentation
@@ -128,7 +134,7 @@ jobs:
           DOCS_BASE: ${{ steps.preview.outputs.base }}
           DOCS_SITE: ${{ steps.preview.outputs.site }}
         run: |
-          node dependencies/managed/packages/documentation/build/renderer/build.cjs
+          node .github/components/documentation/pages/build/run.cjs
           mv build/github/pages build/github/preview
       - uses: Kooraseru-Hub/CI-Packages/packages/documentation/preview@741c63e247e59e24333a9345fe0dafec65b9d94b
         if: steps.preview.outputs.enabled == 'true'
@@ -143,7 +149,8 @@ jobs:
           if-no-files-found: error
   releases:
     name: releases
-    needs: [build, test]
+    needs: [matrix, build, test]
+    if: ${{ !cancelled() && needs.matrix.result == 'success' && ((needs.matrix.outputs.has-hosts == 'true' && needs.build.result == 'success' && needs.test.result == 'success') || (needs.matrix.outputs.has-hosts == 'false' && needs.build.result == 'skipped' && needs.test.result == 'skipped')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -156,6 +163,7 @@ jobs:
           node-version: '24'
       - run: node dependencies/packages/core/dependencyLoader/index.ts --only luau.lute --exec luau.lute --version
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        if: needs.matrix.outputs.has-hosts == 'true'
         with:
           pattern: application-*
           merge-multiple: true
@@ -193,6 +201,7 @@ jobs:
         with:
           node-version: '24'
       - run: node dependencies/packages/core/dependencyLoader/index.ts --only luau.lute --exec luau.lute --version
+      - run: node dependencies/packages/core/dependencyLoader/index.ts --only tools.reporting
       - run: dependencies/managed/bin/lute/lute run .github/components/governance/branches/build/run.luau
       - uses: Kooraseru-Hub/CI-Packages/packages/repository/branches@1339cccda7451615ea5309a55995611068b9364f
         with:

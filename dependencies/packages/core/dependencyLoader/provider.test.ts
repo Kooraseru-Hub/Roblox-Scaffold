@@ -127,3 +127,15 @@ test("setup regenerates act discovery options from the canonical config", async 
 	await main([], fixture.root);
 	assert.equal(fixture.read(".actrc"), "--detect-event\n--pull=true\n");
 });
+
+
+test("selective installation works without executing a dependency", async t => {
+	const { root, installed, read } = workspace(t);
+	await main(["--update-lock"], root);
+	await main(["--only", "tool.seed"], root);
+	assert.equal(read("dependencies/managed/share/seed/value"), "first");
+	assert.equal(fs.existsSync(path.join(root, installed)), false);
+	await main(["--only", "tool.example"], root);
+	assert.ok(fs.existsSync(path.join(root, installed)));
+	await assert.rejects(main(["--only", "missing"], root), /Unknown dependency/);
+});

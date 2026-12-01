@@ -134,6 +134,10 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24'
+      - run: node dependencies/packages/core/dependencyLoader/index.ts --only tools.reporting
       - env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ needs.resolve.outputs.pr }}
@@ -143,3 +147,28 @@ jobs:
           REVIEW_RESULT: ${{ needs.review.result }}
           PREVIEW_RESULT: ${{ needs.preview.result }}
         run: node .github/components/quality/code-review/summary.cjs
+  report:
+    name: execution report
+    if: ${{ always() && !cancelled() }}
+    needs: [resolve, review, preview, summary]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24'
+      - name: load shared reporting package
+        run: node dependencies/packages/core/dependencyLoader/index.ts --only tools.reporting
+      - name: render execution report
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPORT_RESULTS: ${{ toJSON(needs) }}
+          REPORT_CONFIG: config/reports/review.json
+        run: node .github/components/quality/reporting/execution.cjs

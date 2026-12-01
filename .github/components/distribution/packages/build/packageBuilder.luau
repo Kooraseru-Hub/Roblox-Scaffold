@@ -42,10 +42,6 @@ function PackageBuilder.Run(_: PackageBuilder): string?
 		error(`Expected directory: {OUTPUT_ROOT}`, 0)
 	end
 
-	if #records.entries == 0 then
-		print("Packages skipped: no package records")
-		return "skipped"
-	end
 	ensureDirectory("build")
 	ensureDirectory("build/github")
 	ensureDirectory(OUTPUT_ROOT)
@@ -78,8 +74,12 @@ function PackageBuilder.Run(_: PackageBuilder): string?
 
 	Fs.writeStringToFile(
 		`{OUTPUT_ROOT}/index.json`,
-		Json.encode({ onExisting = records.onExisting, packages = index })
+		(Json.encode({ onExisting = records.onExisting, packages = index }):gsub('"packages":{}', '"packages":[]'))
 	)
+	if #index == 0 then
+		print("No package records configured; staged an empty inventory (no package publication)")
+		return "skipped"
+	end
 	print(`Staged {#index} package records into {OUTPUT_ROOT}`)
 	return nil
 end

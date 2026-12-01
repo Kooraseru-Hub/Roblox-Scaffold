@@ -30,7 +30,7 @@ test("published documentation has predictable Markdown metadata", () => {
       const data=require("../../dependencies/managed/npm/node_modules/yaml").parse(source);
       assert.ok(data.name&&data.summary&&data.type);continue;
     }
-    const metadata = source.match(/^---\ntitle: ([^\n]+)\ndescription: ([^\n]+)\n(?:sidebar:\n  order: \d+\n)?---\n/);
+    const metadata = source.match(/^---\ntitle: ([^\n]+)\ndescription: ([^\n]+)\n(?:sidebar:\n  order: \d+\n|docsLayout: index\n)?---\n/);
     assert.ok(metadata, file + ": requires title/description YAML front matter");
     assert.ok(metadata[1].trim() && metadata[2].trim(), file + ": empty metadata");
     assert.equal((source.match(/^# /gm) || []).length, 0, file + ": The renderer renders the frontmatter title as H1");
@@ -44,6 +44,7 @@ test("published documentation has predictable Markdown metadata", () => {
       if (!link.startsWith('.')) continue;
       const resolved = new URL(link, 'https://docs.example' + route);
       const target = resolved.pathname.replace(/^\//, '').replace(/\/$/, '');
+      if(target==='release-notes') continue; // generated from authored releases
       const candidates = [path.join(documentation, target + '.md'), path.join(documentation, target, 'index.md'), path.join(documentation, target + '.mdx'), path.join(documentation, target, 'index.mdx'), path.join(documentation, target + '.api.yaml')];
       assert.ok(candidates.some(candidate => pages.includes(candidate)), file + ": broken documentation route " + link);
     }
@@ -59,7 +60,7 @@ test("source content is top-level and legacy docs directories are gone", () => {
 });
 
 test("builders stage the authored docs into branch and Pages outputs", () => {
-  const site = fs.readFileSync(path.join(root, ".github/components/documentation/pages/build/starlight/build.cjs"), "utf8");
+  const site = fs.readFileSync(path.join(root, ".github/components/documentation/pages/build/run.cjs"), "utf8");
   const branches = fs.readFileSync(path.join(root, ".github/components/governance/branches/build/branchBuilder.luau"), "utf8");
   assert.match(site, /tools\.documentation/);
   const dependency = JSON.parse(fs.readFileSync(path.join(root,"dependencies/dependencies.json"),"utf8")).dependencies["tools.documentation"];

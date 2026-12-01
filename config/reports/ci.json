@@ -1,52 +1,38 @@
 {
-  "title": "CI execution report",
+  "title": "Action summary",
+  "subtitle": "Validation",
+  "quality": true,
   "jobs": {
     "validate": {
       "label": "Validation and code review",
-      "failure": "Inspect failed validation, lint or configuration checks and push the correction.",
-      "dependsOn": [],
-      "group": "Validation",
       "jobName": "Validate"
-    },
-    "matrix": {
-      "label": "Test matrix",
-      "failure": "Inspect platform and test-discovery configuration.",
-      "dependsOn": [],
-      "group": "Validation"
     },
     "build": {
       "label": "Build and tests",
-      "group": "Build",
-      "failure": "Inspect the failing build, host test, documentation or release rehearsal job.",
       "jobName": "Build"
-    },
-    "test": {
-      "label": "Tests",
-      "failure": "Inspect failing test suites and their build artifacts.",
-      "dependsOn": [
-        "matrix",
-        "build"
-      ],
-      "group": "Test"
-    },
-    "documentation": {
-      "label": "Documentation build",
-      "failure": "Inspect authored documents and renderer errors.",
-      "dependsOn": [],
-      "group": "Build"
-    },
-    "releases": {
-      "label": "Release rehearsal",
-      "failure": "Inspect release definitions, tags and generated artifacts.",
-      "dependsOn": [],
-      "group": "Build"
-    },
-    "branches": {
-      "label": "Branch rehearsal",
-      "failure": "Inspect generated branch files and publication configuration.",
-      "dependsOn": [],
-      "group": "Build"
     }
   },
-  "quality": true
+  "repairs": {
+    "Validate": {
+      "failure": "Inspect failed validation, lint or configuration checks and push the correction."
+    },
+    "Test matrix": {
+      "failure": "Inspect platform and test-discovery configuration."
+    },
+    "Build": {
+      "failure": "Inspect the failing build, host test, documentation or release rehearsal job."
+    },
+    "Tests": {
+      "failure": "Inspect failing test suites and their build artifacts."
+    },
+    "Documentation build": {
+      "failure": "Inspect authored documents and renderer errors."
+    },
+    "Release rehearsal": {
+      "failure": "Inspect release definitions, tags and generated artifacts."
+    },
+    "Branch rehearsal": {
+      "failure": "Inspect generated branch files and publication configuration."
+    }
+  }
 }

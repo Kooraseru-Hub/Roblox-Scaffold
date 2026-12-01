@@ -7,20 +7,23 @@ const VALID = /^[a-z][a-z0-9-]*$/;
 
 function hosts(root = ROOT) {
   const directory = path.join(root, "source/hosts");
+  if (!fs.existsSync(directory)) return [];
+  if (!fs.lstatSync(directory).isDirectory()) throw Error("Expected a regular host directory: " + directory);
   const found = [];
   for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
-    if (!entry.isDirectory() || !VALID.test(entry.name)) continue;
+    if (entry.isSymbolicLink()) throw Error("Host entries cannot be symlinks: " + entry.name);
+    if (!entry.isDirectory()) continue;
+    if (!VALID.test(entry.name)) throw Error("Invalid host identity: " + entry.name);
     const base = path.join(directory, entry.name);
     const contract = path.join(base, "host.toml");
-    if (!fs.existsSync(contract)) continue;
-    if (!fs.statSync(contract).isFile() || !fs.statSync(path.join(base,"init.luau")).isFile())
+    const initializer = path.join(base,"init.luau");
+    if (!fs.existsSync(contract) || !fs.existsSync(initializer) || !fs.lstatSync(contract).isFile() || !fs.lstatSync(initializer).isFile())
       throw new Error("Incomplete host contract: " + entry.name);
     const source = fs.readFileSync(contract, "utf8");
     if (!source.includes('build/artifacts/application/' + entry.name + '.exe'))
       throw new Error("Unexpected host artifact: " + entry.name);
     found.push(entry.name);
   }
-  if (!found.length) throw new Error("No host contracts were discovered");
   return found.sort();
 }
 

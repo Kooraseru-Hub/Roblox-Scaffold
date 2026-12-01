@@ -4,7 +4,7 @@
 local Fs = require("@std/fs")
 local Toml = require("@formats/toml")
 local Glob = require("@formats/glob")
-local Process = require("@lute/process")
+const ReadmeTemplate = require("./readmeTemplate")
 
 local CONFIG_ROOT = "config/branches"
 local CONTENT_ROOT = "content/docs/repository"
@@ -82,11 +82,13 @@ local function copySource(patterns: { string }, branchRoot: string, recordPath: 
 end
 
 --- Substitute the supported repository placeholders and reject unknown or malformed placeholders.
-local function renderTemplate(content: string, source: string, branchName: string): string
-	local repository = Process.env.GITHUB_REPOSITORY or ""
+local function renderTemplate(content: string, source: string, branchName: string, readme: ReadmeTemplate.Context): string
+	local repository = readme.repository
 	local projectName = repository:match("^[%w_.-]+/([%w_.-]+)$") or "Project"
+	content = ReadmeTemplate.Images(content, readme.images)
 	local values = {
 		["project.name"] = projectName,
+		["project.repository"] = repository,
 		["branch.name"] = branchName,
 		["branch.source"] = "source",
 	}
@@ -100,11 +102,11 @@ local function renderTemplate(content: string, source: string, branchName: strin
 end
 
 --- Render Markdown placeholders or copy other authored files unchanged.
-local function copyAuthoredFile(source: string, destination: string, branchName: string): ()
+local function copyAuthoredFile(source: string, destination: string, branchName: string, readme: ReadmeTemplate.Context): ()
 	local parent = destination:match("^(.*)/[^/]+$")
 	if parent then ensureDirectory(parent) end
 	if source:match("%.md$") then
-		Fs.writeStringToFile(destination, renderTemplate(Fs.readFileToString(source), source, branchName))
+		Fs.writeStringToFile(destination, renderTemplate(Fs.readFileToString(source), source, branchName, readme))
 	else
 		Fs.copy(source, destination)
 	end
@@ -114,7 +116,8 @@ end
 local function overlayTemplates(
 	sourceRoot: string,
 	destinationRoot: string,
-	branchName: string
+	branchName: string,
+	readme: ReadmeTemplate.Context
 ): number
 	local copied = 0
 	for _, source in Glob.Find(`{sourceRoot}/**`) do
@@ -127,7 +130,7 @@ local function overlayTemplates(
 		if metadata == "dir" then
 			ensureDirectory(destination)
 		elseif metadata == "file" then
-			copyAuthoredFile(source, destination, branchName)
+			copyAuthoredFile(source, destination, branchName, readme)
 			copied += 1
 		else
 			error(`unsupported authored template entry: {source}`, 0)
@@ -164,6 +167,11 @@ function BranchBuilder.Run(_: BranchBuilder): ()
 	local branchCount = 0
 	local records = Glob.Find(`{CONFIG_ROOT}/*.toml`)
 	table.sort(records)
+	if #records == 0 then
+		print(`No repository branches are configured under {CONFIG_ROOT}`)
+		return
+	end
+	local readme = ReadmeTemplate.Resolve()
 
 	for _, path in records do
 		if (if Fs.exists(path) then Fs.type(path) else nil) ~= "file" then
@@ -190,7 +198,7 @@ function BranchBuilder.Run(_: BranchBuilder): ()
 			table.insert(sources, source)
 		end
 		local copied = copySource(sources, branchRoot, path)
-		copied += overlayTemplates(CONTENT_ROOT, branchRoot, name)
+		copied += overlayTemplates(CONTENT_ROOT, branchRoot, name, readme)
 		if copied == 0 then
 			error(`branch {name} has no source files or templates`, 0)
 		end
