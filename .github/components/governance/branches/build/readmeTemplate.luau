@@ -4,7 +4,7 @@
 const Json = require("@formats/json")
 const Process = require("@lute/process")
 
-local ReadmeTemplate = {}
+const ReadmeTemplate = {}
 
 export type Context = {
 	repository: string,
