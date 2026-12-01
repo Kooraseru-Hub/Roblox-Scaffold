@@ -1,11 +1,14 @@
 "use strict";
 const test=require("node:test"),assert=require("node:assert/strict");
-const {sync}=require("./summary.cjs");
+const {sync:send}=require("./summary.cjs");
+const theme=require("../../../../tests/ci/fixtures/badge-theme.json");
+const sync=(context,request)=>send({...context,theme},request);
 const repository="owner/repo",sha="a".repeat(40),pr="42",marker="<!-- template-ci:documentation-preview:v1 -->";
 function fixture(){
  const comments=[],writes=[];
  const request=async(method,url,body)=>{
   if(method==="GET"&&url.includes("/pulls/"))return {state:"open",head:{sha},base:{repo:{full_name:repository}}};
+  if(method==="GET"&&url.includes("/artifacts"))return [{artifacts:[{name:"documentation",expired:false}]}];
   if(method==="GET"&&url.includes("/actions/runs/"))return [{jobs:[{name:"documentation",conclusion:"failure"},{name:"validate",conclusion:"success"}]}];
   if(method==="GET")return comments;
   writes.push(method);
@@ -21,7 +24,10 @@ test("one bot comment from intake to validated preview",async()=>{
  f.comments[0].body=marker+"\n**Website:** [Open preview](https://pr-42.example.pages.dev/owner/repo/)\n**Revision:** ["+sha.slice(0,12)+"](https://github.com/"+repository+"/commit/"+sha+")";
  await sync({...base,status:"success",run:"123"},f.request);
  assert.match(f.comments[0].body,/Open preview/);
- assert.match(f.comments[0].body,/What needs your attention/);
+ assert.match(f.comments[0].body,/## Validation/);
+ assert.doesNotMatch(f.comments[0].body,/## Benchmarks/);
+ assert.doesNotMatch(f.comments[0].body,/^### |gradient=|split=true/m);
+ assert.equal((f.comments[0].body.match(/#artifacts/g)||[]).length,1);
  await sync({...base,status:"pending"},f.request);
  assert.deepEqual(f.writes,["POST","PATCH"]);
 });
