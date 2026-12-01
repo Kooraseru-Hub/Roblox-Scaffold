@@ -1,0 +1,22 @@
+{
+  "title": "Source validation",
+  "quality": true,
+  "jobs": {
+    "build": {
+      "label": "Build and validation",
+      "failure": "Inspect the failing build or validation step, correct the source, and rerun CI.",
+      "dependsOn": [],
+      "group": "Build and validation"
+    },
+    "shared-app": {
+      "label": "Shared credentials",
+      "jobName": "Verify shared credentials",
+      "group": "Initialization",
+      "dependsOn": [
+        "build"
+      ],
+      "failure": "Inspect the organization App installation and Cloudflare project verification.",
+      "skip": "Only verified on source pushes"
+    }
+  }
+}

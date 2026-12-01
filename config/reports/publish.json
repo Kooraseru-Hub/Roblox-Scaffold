@@ -41,6 +41,14 @@
       ],
       "skip": "Not requested by this operation",
       "group": "GitHub"
+    },
+    "github": {
+      "label": "GitHub publication",
+      "group": "Distribution",
+      "dependsOn": [
+        "build"
+      ],
+      "failure": "Inspect the release, generated branch or Pages job logs. Correct the specific failure before retrying the selected operation."
     }
   },
   "quality": true

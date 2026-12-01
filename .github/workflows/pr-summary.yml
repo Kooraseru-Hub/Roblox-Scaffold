@@ -1,4 +1,5 @@
 name: PR Summary
+run-name: "Initialize PR #${{ github.event.pull_request.number }} summary"
 on:
   pull_request_target:
     types: [opened, reopened, synchronize]
