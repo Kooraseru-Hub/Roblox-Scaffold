@@ -4,6 +4,8 @@ A reusable development workspace for applications, packages, and Luau projects. 
 
 ## Get started
 
+See the [new-package checklist](config/projects/START-HERE.md) for product setup, rulesets, shared credentials, and first-publication verification.
+
 1. Create a repository using [Template](https://github.com/Kooraseru-Hub/Template), clone it, and install Node.js 24 and Git.
 2. Run the readiness check and dependency setup:
 

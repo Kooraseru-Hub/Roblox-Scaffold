@@ -1,49 +1,27 @@
 # CI architecture and operating rules
 
-GitHub-required declarations and repository-owned components live under `.github/`. Repository configuration lives under `config/`. Generic CI implementation is owned by CI-Engine and installed as a managed dependency. Authored workflows group event consumers and select operations through the pinned external CI Engine bootstrap.yml. Bootstrap owns planning and scheduling; consumer components own implementation.
+GitHub Actions is the scheduler. Native workflow entry points live in `.github/workflows/`; project-owned scripts live in `.github/components/`; configuration lives in `config/`; reusable implementations live in CI-Packages and the independent Documentation renderer. Do not reintroduce CI-Engine, generated workflows, temporary scheduling branches or a second scheduler.
 
-## Discovery and component contracts
+## Execution and ownership
 
-The Luau bootstrap recursively discovers components under `.github/components/`. A component is identified by its path relative to that directory and owns a `component.toml`, `init.luau`, and private implementation modules. Grouping folders do not impose order. Capability declarations determine dependencies; the planner sorts them, detects cycles, validates output ownership and event boundaries, then executes in isolated child processes. Preserve skip, failure, blocked-dependency, and report behavior.
+- `ci.yml` is the PR gate. It calls `validate.yml` and `build.yml`, and its final `CI Required` job reflects their completed results. Never bypass this gate or disguise a failure as success.
+- `source.yml` verifies accepted default-branch changes and shared credentials; `publish.yml` controls explicit publication. Keep external writes out of build and validation jobs.
+- `review.yml`, `pr-summary.yml`, `preview.yml` and `close.yml` own trusted review and temporary preview lifecycle. Treat PR-produced artifacts as untrusted data. Never execute PR-supplied scripts in credential-bearing jobs.
+- Discovery belongs to the owner of an extensible collection. Discover host records under `source/hosts/`, rules under `rules/`, suites under `tests/`, and publication records under `config/`. Native YAML owns actual job dependencies and permissions, not a second component manifest.
+- Keep product-specific code and configuration in the consuming repository. Extract consumer-independent tooling into CI-Packages; pin external actions and source dependencies to reviewed commits. Never hardcode Registry names, asset IDs, topic IDs, benchmark settings or per-project secrets in shared packages.
 
-`config/ci/components.toml` contains only explicit enablement overrides. Do not add central component inventories. Update identities and any identity references in skip policy, reports, generated job IDs, and workflows whenever a component moves.
+## Configuration and generated output
 
-Host build implementations belong under `source/hosts/<host>/`. The source build component discovers `host.toml` files, loads the adjacent `init.luau`, and checks all declared artifact paths. Hosts own their toolchain, artifact list, and optional launch artifact. The CI launcher does not maintain host names or executable lookups and must work when a project has no launchable application.
+- `config/targets.toml` owns target identity and preview policy; `config/branches/` owns generated branches; `config/publishing/` owns publication targets; `config/issues/` and `config/projects/` own governance records; `config/reports/` owns report presentation; `config/rulesets/` documents desired GitHub protection.
+- Author repository Markdown in `content/docs/repository/`, site content in `content/docs/`, DevForum content in `content/devforum/`, and badge descriptors in `content/images/badges/`. Do not edit generated branches directly.
+- Write generated products under ignored `build/` and managed tools under `dependencies/managed/`. Keep producers, artifact names and consumer paths in agreement. Optional features that are not enabled must be explicitly skipped, not fabricate successful artifacts.
+- Organization badge properties and theme live in the organization's `.github/config/` at a single resolved revision. Consumers own badge labels, links and semantic slot selection, not independent color palettes.
+- Persistent storage uses the shared storage policy and repository-scoped immutable keys; keep credentials and delivery state outside authored Git history. Verify remote writes before declaring success.
 
-## Workflow execution and trust boundaries
+## Trust boundaries and verification
 
-Pull requests use the same discovery and plan as source pushes but execute only read-boundary components. Fork pull requests receive no privileged credentials. Protected GitHub operations remain restricted to trusted source pushes and the existing publication settings. The `gate` result must reflect completed component execution, not just successful scheduling.
+Use job-scoped permissions and `GITHUB_TOKEN` when sufficient. Shared organization credentials are exposed only to selected repositories and intended trusted jobs, preferably protected environments. Forks and ordinary PR builds receive no publishing secrets. Do not log or archive credentials. Missing required authorization blocks the requested publication with an actionable diagnostic; a disabled target is a deliberate skip. Keep dry runs read-only.
 
-When native execution is available, generated jobs preserve declared dependency edges and exchange the actual component artifacts. Generated workflow files and execution branches are temporary run output. Never write generated commits to the trusted `source` branch. If native scheduling fails after privileged credentials are acquired, report failure instead of silently switching execution modes. Local `act` runs remain unauthenticated and use the same generated execution workflow and artifact boundaries.
+Maintain `.github/workflows/actions.lock` when changing action references and keep `dependencies/dependencies.lock` synchronized. Use the dependency loader, preflight, focused tests and the real Actions run. Verify generated documentation, release artifacts and branch output before publishing. Native platform tests cannot be replaced by a successful local emulation. Manage rulesets in GitHub Settings, preserving the `CI Required` check; normal CI has no administrative credential.
 
-Components declare `phase = "build"` or `phase = "publish"` independently of authority. Build is read-only and cannot require credentials or depend on Publish; Publish owns all external changes.
-
-Generated output belongs under ignored `build/`. Compiled products use `build/artifacts/`; per-run stage logs, readable snapshots and transport bundles use `build/run/<id>/`. Installed dependencies remain under `dependencies/managed/`, and persistent records/ownership under `.workspace/`. GitHub products use `build/github/`; workflow-specific logs, responses, artifacts, dependency caches, and local action artifacts use `build/run/`. Producers, artifact uploads, and consumers must agree on exact paths. Create optional output folders only when a component actually produces output; a skipped component must not leave a passing or misleading artifact.
-
-## GitHub configuration and operations
-
-Configuration and authored records live with their owner:
-
-- `config/targets.toml` stores repository identity, aliases, and publication policy.
-- `config/branches/` contains one branch source record per branch.
-- `config/rulesets/` contains desired ruleset records.
-- `config/issues/` owns labels and milestones. `config/projects/` owns project blueprints.
-- `config/publishing/` owns release, package, and attestation records.
-- `.github/publication/` owns Pages and Wiki publication settings when supported.
-- `config/ci/` owns CI policy. Credential roles and permissions live in `config/credentials.json`. Report templates live in `config/reports/`.
-
-Discover records from their owner directory. Adding a host, milestone, branch, project, ruleset, release, or package record should not require a CI registry edit. Malformed present records fail with a path-specific diagnostic. Preserve user project items, fields, options, and views during reconciliation. Preserve the existing source-gate and source-admin enforcement semantics. Do not treat planned Wiki ownership as implemented publication.
-
-Use the shared GitHub integration for capability validation, target resolution, known permission requirements, credential selection, remote reads, reconciliation, and structured outcomes. Keep domain-specific desired-state logic in its resource module. Prefer `gh`, `gh api`, and native Actions features for common transport, pagination, and authentication. Do not expose unrestricted privileged requests through authored configuration. Permission messages should be actionable while acknowledging that GitHub errors do not always identify missing permissions unambiguously.
-
-`GITHUB_TOKEN` is the default credential when its declared permissions suffice. Optional App/PAT credentials are referenced by secret or variable name only; values remain in GitHub Secrets or another secure provider. Missing optional authorization is a reported skip or authorization block with setup guidance. Never write tokens or private keys into artifacts or logs. Keep PR and fork execution unprivileged.
-
-The Packages publisher currently stages package metadata but has no complete registry publication adapter. Report it as unsupported/skipped; a folder alone is not proof of publication. Pandoc remains required by the Pages renderer unless a replacement is separately validated against the same output behavior.
-
-## Editor and language tools
-
-`.vscode/` owns Luau LSP settings, Lute rules and configuration, Preflight's editor plan, tasks, and extension recommendations. The root `.luaurc` provides runtime module aliases and definitions. CI lint and editor diagnostics should share the same custom Lute rules. Preflight diagnoses editor state and does not replace the CI scheduler. Keep local shell hooks compatible with MSYS2, including Windows ARM64; do not introduce WSL or PowerShell runtime dependencies.
-
-## Validation and reporting
-
-Before changing paths, inspect their producers, consumers, workflow commands, imports, schemas, editor settings, globs, and generated artifacts. Validate Luau, TOML, JSON, shell, and workflow syntax; resolve imports; discover and plan every component; and check deterministic dependency ordering and output conflicts. Run the local `act` workflow when requested and available. Report only operations that actually executed. An empty-template run covers only bootstrap and discovery; it does not demonstrate builds, publication, or integrations that were skipped.
+Before moving a path, inspect producers, consumers, schema references, imports, editor aliases and tests. Report unverified live previews, storage writes, publication, and skipped targets as such. The editor and CI share rule contracts; keep local setup compatible with Node.js, Git and the declared toolchain.
