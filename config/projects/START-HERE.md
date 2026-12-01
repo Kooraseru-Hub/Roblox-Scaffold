@@ -21,3 +21,5 @@ Use Template's authored default branch as the starting point. Keep product chang
 ## Acceptance
 
 A green PR demonstrates validation and build behavior, not external publication. Verify each enabled integration with an actual receipt or published output. Do not claim an unconfigured integration works merely because its schema exists.
+
+The CI configuration job also builds an isolated, hostless consumer specimen under a different repository identity. It verifies actual package and release staging and a generated themed README; no GitHub repository or publication destination is created.
