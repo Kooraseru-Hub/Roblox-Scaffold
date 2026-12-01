@@ -15,6 +15,16 @@ function validate(root=ROOT) {
     if(!resolved.startsWith(fs.realpathSync(root)+path.sep))throw Error("Path outside repository: "+relative);
     return resolved;
   }
+  const pagesFile="config/publishing/pages/main.json";
+  if(fs.existsSync(path.join(root,pagesFile))){
+    const page=JSON.parse(fs.readFileSync(inside(pagesFile),"utf8"));
+    const check=ajv.compile(JSON.parse(fs.readFileSync(inside("schemas/publishing/pages.schema.json"),"utf8")));
+    if(!check(page))throw Error("pages: "+ajv.errorsText(check.errors,{separator:"; "}));
+    for(const key of ["directory","images","theme","navigation"])inside(page[key]);
+    const navigation=JSON.parse(fs.readFileSync(inside(page.navigation),"utf8"));
+    const navCheck=ajv.compile(JSON.parse(fs.readFileSync(inside("schemas/publishing/navigation.schema.json"),"utf8")));
+    if(!navCheck(navigation))throw Error("navigation: "+ajv.errorsText(navCheck.errors,{separator:"; "}));
+  }
   for(const [directory,contract] of contracts) {
     const dir=path.join(root,directory);
     if(!fs.existsSync(dir))continue;

@@ -1,13 +1,21 @@
+# yaml-language-server: $schema=../../schemas/content/api.schema.json
 name: Example
-type: class
+type: library
 summary: An example API reference for your project.
-methods:
+description: Replace this reference with your project's public API.
+tags: []
+code_samples: []
+functions:
   - name: Example.new
     summary: Creates an example value.
     parameters:
       - name: value
         type: number
+        default:
         summary: The initial value.
     returns:
       - type: Example
         summary: The created value.
+    tags: []
+    code_samples: []
+    deprecation_message: ''

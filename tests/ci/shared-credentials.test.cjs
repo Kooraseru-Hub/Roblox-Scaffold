@@ -25,7 +25,7 @@ test("the PR build does not receive publication credentials and only trusted def
  assert.match(review,/GH_TOKEN: \$\{\{ github\.token \}\}/);
 });
 test("manual and automatic preview builds use the same shared documentation renderer",()=>{
- for(const name of ["build","preview"])assert.match(workflow(name),/node dependencies\/managed\/packages\/documentation\/build\/renderer\/build\.cjs/);
+ for(const name of ["build","preview"])assert.match(workflow(name),/node \.github\/components\/documentation\/pages\/build\/run\.cjs/);
 });
 
 test("trusted inline reviews use scoped App authentication and the authenticated bot slug",()=>{
