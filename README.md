@@ -28,7 +28,7 @@ The example Windows builds use Docker. For local host builds, run `node dependen
 ## GitHub Actions
 
 - **CI:** read-only checks, host builds and tests, documentation, distribution staging, and a final `CI Required` check.
-- **Publish:** select `rehearse`, `releases`, `branches`, `pages`, or `storage` from Run workflow. Rehearsal never writes externally. Real publication requires an explicit selection on the default branch.
+- **Publish:** select `rehearse`, `releases`, `branches`, `pages`, `storage`, `roblox`, or `devforum` from Run workflow. Rehearsal never writes externally. Real publication requires an explicit selection on the default branch.
 - **Maintenance:** validate or reconcile labels and planned milestones.
 - **PR Results:** trusted review comments and Cloudflare preview publication from completed CI artifacts. Closing a PR retires its preview.
 
@@ -73,7 +73,7 @@ The comparison specimens adapt the [Roblox Creator Hub source](https://github.co
 
 ## Publication configuration contracts
 
-The [schemas directory](schemas/README.md) contains local pinned contracts. New projects can begin authoring a [DevForum topic](content/devforum/main/topic.md) without a topic ID. Its disabled destination configuration is in [config/publishing/devforum/main.json](config/publishing/devforum/main.json). The disabled [Roblox example](config/publishing/roblox/example.json) declares a model source and optional asset ID. Replace the example source path before enabling. These are configuration scaffolds; Template's publication workflow does not yet execute either target. Credentials belong to protected environments or explicitly selected organization secrets, not JSON files.
+The [schemas directory](schemas/README.md) contains local pinned contracts. New projects can begin authoring a [DevForum topic](content/devforum/main/topic.md) without a topic ID. Its disabled destination configuration is in [config/publishing/devforum/main.json](config/publishing/devforum/main.json). The disabled [Roblox example](config/publishing/roblox/example.json) declares a model source and optional asset ID. Replace the example source path before enabling. These targets are disabled by default. Enable an existing model or first-post destination, then use Publish with the corresponding target. Live external writes require explicit confirmation and a protected default-branch dispatch. See [external publication](config/publishing/EXTERNAL.md). Credentials belong to protected environments or explicitly selected organization secrets, not JSON files.
 
 ### Organization credentials and temporary documentation previews
 

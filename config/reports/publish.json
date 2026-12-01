@@ -22,6 +22,18 @@
     "storage": {
       "label": "Persistent storage",
       "jobName": "archive persistent artifacts"
+    },
+    "external-rehearsal": {
+      "label": "External publication rehearsal",
+      "jobName": "rehearse external publication"
+    },
+    "roblox": {
+      "label": "Roblox model",
+      "jobName": "publish adopted Roblox model"
+    },
+    "devforum": {
+      "label": "DevForum first post",
+      "jobName": "publish existing DevForum first post"
     }
   },
   "repairs": {
@@ -48,6 +60,12 @@
     },
     "archive persistent artifacts": {
       "failure": "Verify repository access to the organization storage secrets, storage policy and immutable receipt. No automatic deletion is performed."
+    },
+    "publish adopted Roblox model": {
+      "failure": "Inspect the durable model reservation and Roblox operation; reconcile uncertain writes before retrying."
+    },
+    "publish existing DevForum first post": {
+      "failure": "Check the approved post snapshot, native image references and protected credentials; rehearse again after edits."
     }
   }
 }
