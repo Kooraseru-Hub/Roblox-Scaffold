@@ -26,7 +26,7 @@ The example Windows builds use Docker. For local host builds, run `node dependen
 ## GitHub Actions
 
 - **CI:** read-only checks, host builds and tests, documentation, distribution staging, and a final `CI Required` check.
-- **Publish:** select `rehearse`, `releases`, `branches`, or `pages` from Run workflow. Rehearsal never writes externally. Real publication requires an explicit selection on the default branch.
+- **Publish:** select `rehearse`, `releases`, `branches`, `pages`, or `storage` from Run workflow. Rehearsal never writes externally. Real publication requires an explicit selection on the default branch.
 - **Maintenance:** validate or reconcile labels and planned milestones.
 - **PR Results:** trusted review comments and Cloudflare preview publication from completed CI artifacts. Closing a PR retires its preview.
 
@@ -49,6 +49,16 @@ For real publication, configure a protected `ci-publication` environment restric
 
 Edit the workflow and commands for the consuming project rather than conforming to a protected template layout. The package staging fixtures do not implement a registry-specific publisher.
 
+### Documentation and reports
+
+Configure the shared renderer in `config/publishing/pages/main.json` and `navigation.json`. Authored pages stay in `content/docs/`; repository templates are excluded from the site. The native API index, YAML references and generated release notes demonstrate the same renderer used by Registry. Build locally with:
+
+```sh
+node .github/components/documentation/pages/build/run.cjs
+```
+
+PR and execution reports use the organization's badge configuration and selected theme. See [report configuration](config/reports/README.md). For optional persistent storage, see [storage setup](config/publishing/storage/README.md).
+
 ## Editor and updates
 
 Install [Workbench Bridge](https://github.com/Kooraseru/workbench-bridge) for dependency setup, Preflight and rule diagnostics. Edit `.vscode/config/workflow.json` to customize the commands. Update workspace dependencies with the loader's `--update-lock` option and commit the manifest and lock together.
@@ -65,7 +75,7 @@ The [schemas directory](schemas/README.md) contains local pinned contracts. New 
 
 ### Organization credentials and temporary documentation previews
 
-Template now lives at `Kooraseru-Hub/Template`. The automatic same-repository PR preview build is credential-free; the trusted default-branch PR Results workflow deploys the verified artifact to the configured Cloudflare Pages Direct Upload project and retires the alias when the PR closes. Manual branch preview builds use the same upstream Documentation renderer. Keep each consumer's own Cloudflare project and domain in `config/targets.toml` to avoid PR alias collisions.
+Template now lives at `Kooraseru-Hub/Template`. The automatic same-repository PR preview build is credential-free; the trusted default-branch PR Results workflow deploys the verified artifact to the configured Cloudflare Pages Direct Upload project and retires the alias when the PR closes. Manual branch preview builds use the same upstream Documentation renderer. Consumers share the organization preview project through `config/targets.toml`; the preview publisher scopes aliases and routes by repository identity.
 
 The preview publisher reads organization secret `CLOUDFLARE_PAGES_API_TOKEN` and variable `CLOUDFLARE_ACCOUNT_ID` in its credential-bearing step. The internal Wrangler variable remains `CLOUDFLARE_API_TOKEN`. Give the token access to the intended Pages account. The organization App uses `APP_ID` and `APP_PRIVATE_KEY` through the official pinned `actions/create-github-app-token` action. After successful default-branch CI, a separate trusted job verifies the repository-scoped metadata-only installation token; the official action automatically revokes it at job completion. Inline code reviews use their own repository-scoped App token (Actions read, Contents read, Pull requests write) and recognize the authenticated App slug as well as legacy review threads. PR summaries and preview lifecycle comments intentionally retain `github.token` until the shared preview publisher's ownership handling is migrated together. No App credentials are injected into PR builds. These checks do not configure or delete remote credentials, and do not change live release publication policy.
 

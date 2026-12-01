@@ -77,3 +77,14 @@ test("source and publish call reusable stages directly without nesting CI",()=>{
 });
 
 require("../../.github/components/quality/code-review/app-installation.test.cjs");
+
+test("persistent storage is an explicit accepted-branch operation, not a prerequisite for ordinary CI",()=>{
+ const publish=workflow("publish"),storage=publish.split("\n  storage:\n")[1].split("\n  report:\n")[0];
+ assert.match(storage,/inputs\.target == 'storage'/);
+ assert.match(storage,/github\.ref_name == github\.event\.repository\.default_branch/);
+ assert.match(storage,/needs: required/);
+ assert.match(storage,/RCLONE_OAUTH: \$\{\{ secrets\.RCLONE_OAUTH \}\}/);
+ assert.match(storage,/name: persistent-storage-receipt/);
+ assert.doesNotMatch(storage,/rclone (?:sync|purge|delete)|GITHUB_STEP_SUMMARY/);
+ for(const name of ["ci","build","validate","review","source","preview","close"])assert.doesNotMatch(workflow(name),/RCLONE_OAUTH|RCLONE_CLIENT_SECRET/);
+});

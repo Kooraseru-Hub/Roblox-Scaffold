@@ -18,6 +18,10 @@
     "github": {
       "label": "GitHub publication",
       "jobName": "GitHub"
+    },
+    "storage": {
+      "label": "Persistent storage",
+      "jobName": "archive persistent artifacts"
     }
   },
   "repairs": {
@@ -41,6 +45,9 @@
     },
     "Validate": {
       "failure": "Inspect configuration and review failures."
+    },
+    "archive persistent artifacts": {
+      "failure": "Verify repository access to the organization storage secrets, storage policy and immutable receipt. No automatic deletion is performed."
     }
   }
 }

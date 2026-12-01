@@ -6,7 +6,7 @@ on:
       target:
         description: Publication target (rehearse makes no external changes)
         type: choice
-        options: [rehearse, releases, branches, pages]
+        options: [rehearse, releases, branches, pages, storage]
         default: rehearse
 permissions:
   contents: read
@@ -40,7 +40,7 @@ jobs:
   github:
     name: GitHub
     needs: required
-    if: github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch && inputs.target != 'rehearse'
+    if: github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch && contains(fromJSON('["releases","branches","pages"]'), inputs.target)
     uses: ./.github/workflows/github.yml
     permissions:
       contents: write
@@ -48,10 +48,75 @@ jobs:
       id-token: write
     with:
       target: ${{ inputs.target }}
+  storage:
+    name: archive persistent artifacts
+    needs: required
+    if: github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch && inputs.target == 'storage'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24'
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: Kooraseru-Hub/CI-Packages
+          ref: 841858242f2c825da8ec7f9d6ecc37f39e3ad9c6
+          path: build/ci-packages
+          persist-credentials: false
+      - name: install rclone
+        run: |
+          if ! command -v rclone >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends rclone
+          fi
+      - name: resolve organization storage policy
+        run: node build/ci-packages/packages/storage/storage.cjs resolve > "$RUNNER_TEMP/storage-policy.json"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: documentation
+          path: build/storage-input/documentation
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: packages
+          path: build/storage-input/packages
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: releases
+          path: build/storage-input/releases
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: generated-branches
+          path: build/storage-input/generated-branches
+      - name: prepare immutable archive
+        run: |
+          set -euo pipefail
+          jq -n --arg repository "$GITHUB_REPOSITORY" --arg sha "$GITHUB_SHA" --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" '{repository:$repository,commit:$sha,run:$run,attempt:$attempt}' > build/storage-input/metadata.json
+          tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -czf "$RUNNER_TEMP/project-artifacts.tar.gz" -C build/storage-input .
+      - name: archive and verify persistent copy
+        env:
+          RCLONE_OAUTH: ${{ secrets.RCLONE_OAUTH }}
+          RCLONE_CLIENT_SECRET: ${{ secrets.RCLONE_CLIENT_SECRET }}
+          RCLONE_CLIENT_ID: ${{ vars.RCLONE_CLIENT_ID }}
+          STORAGE_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          STORAGE_POLICY_FILE: ${{ runner.temp }}/storage-policy.json
+          CI_STORAGE_TIMINGS: 'true'
+        run: |
+          set -euo pipefail
+          node build/ci-packages/packages/storage/storage.cjs put "artifacts/$GITHUB_SHA/$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT" "$RUNNER_TEMP/project-artifacts.tar.gz" > "$RUNNER_TEMP/storage-receipt.json"
+          jq -e '.result.key and .result.sha256 and .result.bytes > 0' "$RUNNER_TEMP/storage-receipt.json" >/dev/null
+          cat "$RUNNER_TEMP/storage-receipt.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: persistent-storage-receipt
+          path: ${{ runner.temp }}/storage-receipt.json
+          if-no-files-found: error
   report:
     name: execution report
     if: ${{ always() }}
-    needs: [validate, build, required, github]
+    needs: [validate, build, required, github, storage]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
