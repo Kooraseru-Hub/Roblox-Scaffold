@@ -1,0 +1,12 @@
+---
+title: API reference
+description: An example of the native API reference index.
+docsLayout: index
+---
+
+import ApiIndex from '../../../components/ApiIndex.astro';
+import catalog from '../reference-index.json';
+
+Use this index to organize the public API of your project.
+
+<ApiIndex entries={catalog.libraries} tabs={[{label:"Libraries (" + catalog.libraries.length + ")",href:"/reference/",active:true}]} label="Libraries" description="Public libraries exposed by the project." />
