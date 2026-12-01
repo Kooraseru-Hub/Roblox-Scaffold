@@ -9,6 +9,7 @@ env:
   CLOUDFLARE_PAGES_PROJECT: ${{ vars.CLOUDFLARE_PAGES_PROJECT }}
 jobs:
   resolve:
+    name: resolve pull request
     if: github.event.workflow_run.event == 'pull_request' && contains(fromJSON('["success","failure"]'), github.event.workflow_run.conclusion)
     runs-on: ubuntu-latest
     permissions:
@@ -28,6 +29,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: node .github/components/quality/code-review/resolve.cjs open
   review:
+    name: publish review
     needs: resolve
     if: needs.resolve.outputs.pr != ''
     runs-on: ubuntu-latest
@@ -41,7 +43,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - name: Create review App token
+      - name: create review app token
         id: app
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
@@ -58,6 +60,7 @@ jobs:
           CI_RUN_ID: ${{ github.event.workflow_run.id }}
         run: node .github/components/quality/code-review/publish.cjs
   preview:
+    name: deploy preview
     needs: resolve
     if: needs.resolve.outputs.pr != '' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-latest
@@ -107,6 +110,7 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_PAGES_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
   summary:
+    name: update summary
     needs: [resolve, review, preview]
     if: always() && !cancelled() && needs.resolve.outputs.pr != ''
     runs-on: ubuntu-latest

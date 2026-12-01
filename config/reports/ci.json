@@ -5,7 +5,8 @@
       "label": "Validation and code review",
       "failure": "Inspect failed validation, lint or configuration checks and push the correction.",
       "dependsOn": [],
-      "group": "Validation"
+      "group": "Validation",
+      "jobName": "Validate"
     },
     "matrix": {
       "label": "Test matrix",
@@ -16,7 +17,8 @@
     "build": {
       "label": "Build and tests",
       "group": "Build",
-      "failure": "Inspect the failing build, host test, documentation or release rehearsal job."
+      "failure": "Inspect the failing build, host test, documentation or release rehearsal job.",
+      "jobName": "Build"
     },
     "test": {
       "label": "Tests",

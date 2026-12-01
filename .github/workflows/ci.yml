@@ -7,10 +7,12 @@ permissions:
   contents: read
 jobs:
   validate:
+    name: Validate
     uses: ./.github/workflows/validate.yml
     permissions:
       contents: read
   build:
+    name: Build
     uses: ./.github/workflows/build.yml
     permissions:
       contents: read
@@ -31,7 +33,7 @@ jobs:
         if: github.event_name == 'pull_request'
         with:
           node-version: '24'
-      - uses: Kooraseru-Hub/CI-Packages/packages/reporting@149cd7f2159634802ea1ad2f57624c4d36c86978
+      - uses: Kooraseru-Hub/CI-Packages/packages/reporting@06dfa2b0c1d6e4fcba38277f96e9af4ccc93699b
         if: github.event_name == 'pull_request'
         with:
           results: ${{ toJSON(needs) }}
