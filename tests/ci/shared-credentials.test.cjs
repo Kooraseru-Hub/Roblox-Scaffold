@@ -13,7 +13,7 @@ test("all Cloudflare preview transports use the shared secret without changing t
 test("the PR build does not receive publication credentials and only trusted default-branch CI verifies the App",()=>{
  const review=workflow("review");
  const job=workflow("source").split("\n  shared-app:\n")[1].split("\n  report:\n")[0];
- for(const condition of ["needs: build"])assert.ok(job.includes(condition));
+ for(const condition of ["needs: required"])assert.ok(job.includes(condition));
  assert.match(job,/uses: actions\/create-github-app-token@[a-f0-9]{40}/);
  assert.match(job,/private-key: \$\{\{ secrets\.APP_PRIVATE_KEY \}\}/);
  assert.match(job,/permission-metadata: read/);
@@ -65,4 +65,12 @@ test("previews consume the shared organization project without a repository-spec
   assert.match(workflow(name),/CLOUDFLARE_PAGES_PROJECT: \$\{\{ vars\.CLOUDFLARE_PAGES_PROJECT \}\}/);
  }
  assert.doesNotMatch(workflow("build"),/secrets\.CLOUDFLARE_PAGES_API_TOKEN/);
+});
+
+test("source and publish call reusable stages directly without nesting CI",()=>{
+ for(const file of ["source","publish"]){
+  assert.match(workflow(file),/uses: \.\/\.github\/workflows\/validate\.yml/);
+  assert.match(workflow(file),/uses: \.\/\.github\/workflows\/build\.yml/);
+  assert.doesNotMatch(workflow(file),/uses: \.\/\.github\/workflows\/ci\.yml/);
+ }
 });
