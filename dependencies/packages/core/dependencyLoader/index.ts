@@ -70,8 +70,8 @@ function reportProgress(
 export async function main(args: string[], workspace = root): Promise<number> {
 	const only = args[0] === "--only" ? args[1]?.split(",") : undefined;
 	if (args[0] === "--only") {
-		if (!only?.every(Boolean) || args[2] !== "--exec") {
-			throw new Error("Usage: dependency-loader --only ID[,ID...] --exec ID [arguments...]");
+		if (!only?.every(Boolean) || (args.length !== 2 && args[2] !== "--exec")) {
+			throw new Error("Usage: dependency-loader --only ID[,ID...] [--exec ID [arguments...]]");
 		}
 		args = args.slice(2);
 	}

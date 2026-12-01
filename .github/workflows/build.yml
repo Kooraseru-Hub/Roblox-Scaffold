@@ -193,6 +193,7 @@ jobs:
         with:
           node-version: '24'
       - run: node dependencies/packages/core/dependencyLoader/index.ts --only luau.lute --exec luau.lute --version
+      - run: node dependencies/packages/core/dependencyLoader/index.ts --only tools.reporting
       - run: dependencies/managed/bin/lute/lute run .github/components/governance/branches/build/run.luau
       - uses: Kooraseru-Hub/CI-Packages/packages/repository/branches@1339cccda7451615ea5309a55995611068b9364f
         with:

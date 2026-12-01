@@ -316,6 +316,15 @@
         "commit": "8f0f0bb3c6b125fcae648d36a944788ddf127d97",
         "sourcePath": "package"
       }
+    },
+    "tools.reporting": {
+      "provider": "git-source",
+      "fingerprint": "30087e971eda37406f26d28d8a9b41511ca51abbe63a0d16e5545ad4ddcc6dfc",
+      "resolution": {
+        "repository": "Kooraseru-Hub/CI-Packages",
+        "commit": "1ac0212c661c6eaba610404e9bae1ad0db88b65b",
+        "sourcePath": "packages/reporting"
+      }
     }
   }
 }

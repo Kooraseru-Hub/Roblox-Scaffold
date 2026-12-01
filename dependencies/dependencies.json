@@ -190,6 +190,15 @@
         "packagePath": "packages/documentation",
         "entry": "build/renderer/build.cjs"
       }
+    },
+    "tools.reporting": {
+      "provider": "git-source",
+      "options": {
+        "repository": "Kooraseru-Hub/CI-Packages",
+        "commit": "1ac0212c661c6eaba610404e9bae1ad0db88b65b",
+        "sourcePath": "packages/reporting",
+        "packagePath": "packages/reporting"
+      }
     }
   }
 }

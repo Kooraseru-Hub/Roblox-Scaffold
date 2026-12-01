@@ -103,13 +103,8 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: '24'
-      - name: checkout report collectors
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          repository: Kooraseru-Hub/CI-Packages
-          ref: 2b5b4485f526fa39904a99176bcceb07e9971da9
-          path: build/ci-packages
-          persist-credentials: false
+      - name: load shared reporting package
+        run: node dependencies/packages/core/dependencyLoader/index.ts --only tools.reporting
       - name: render execution report
         env:
           REPORT_RESULTS: ${{ toJSON(needs) }}

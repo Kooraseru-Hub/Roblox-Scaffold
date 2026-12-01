@@ -33,14 +33,9 @@ jobs:
         if: github.event_name == 'pull_request'
         with:
           node-version: '24'
-      - name: checkout report collectors
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: load shared reporting package
         if: github.event_name == 'pull_request'
-        with:
-          repository: Kooraseru-Hub/CI-Packages
-          ref: 2b5b4485f526fa39904a99176bcceb07e9971da9
-          path: build/ci-packages
-          persist-credentials: false
+        run: node dependencies/packages/core/dependencyLoader/index.ts --only tools.reporting
       - name: render execution report
         if: github.event_name == 'pull_request'
         env:
