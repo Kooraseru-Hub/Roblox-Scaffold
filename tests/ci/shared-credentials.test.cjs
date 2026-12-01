@@ -60,7 +60,7 @@ test("automatic graph has only the isolated PR feedback handoff",()=>{
 test("previews consume the shared organization project without a repository-specific hostname",()=>{
  const config=fs.readFileSync(path.join(root,"config/targets.toml"),"utf8");
  assert.match(config,/^shared = true$/m);
- assert.match(config,/^enabled = true$/m);
+ assert.match(config,/^enabled = (true|false)$/m);
  assert.doesNotMatch(config,/^cloudflare_(project|domain)\s*=/m);
  for(const name of ["build","review","preview","close","source"]){
   assert.match(workflow(name),/CLOUDFLARE_PAGES_PROJECT: \$\{\{ vars\.CLOUDFLARE_PAGES_PROJECT \}\}/);

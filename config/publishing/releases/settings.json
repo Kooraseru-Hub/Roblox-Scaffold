@@ -3,7 +3,8 @@
     "on_existing": "skip",
     "source": "HEAD",
     "assets": [
-      "build/artifacts/application/*.exe"
+      "build/artifacts/source/*.zip",
+      "build/artifacts/source/*.rbxm"
     ],
     "format": "semver",
     "prerelease_identifier": "pre",

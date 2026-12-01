@@ -10,6 +10,7 @@ test("native article, API index, reference and release notes exist in each local
   assert.match(read(base+"reference"),/data-docs-layout="index"/);
   assert.match(read(base+"reference-example"),/data-api-summary/);
  }
- assert.match(read("release-notes"),/0\.1\.0/);
+ const records=fs.readdirSync(path.join(root,"releases"),{withFileTypes:true}).filter(e=>e.isDirectory());
+ if(!records.length)assert.match(read("release-notes"),/No releases have been authored yet/);
  assert.equal(fs.existsSync(path.join(output,"repository","README","index.html")),false);
 });

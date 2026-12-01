@@ -2,7 +2,7 @@
   "schema": 1,
   "upstream": "Kooraseru-Hub/Template",
   "installed": "0.0.0",
-  "revision": null,
+  "revision": "6a9f54e52ba228a3ee81b0bb3490c0e5e4e9e5bb",
   "channel": "stable",
   "managed": [
     ".github/**",
