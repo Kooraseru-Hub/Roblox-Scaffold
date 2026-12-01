@@ -3,6 +3,8 @@ on:
   workflow_call:
 permissions:
   contents: read
+env:
+  CLOUDFLARE_PAGES_PROJECT: ${{ vars.CLOUDFLARE_PAGES_PROJECT }}
 jobs:
   matrix:
     runs-on: ubuntu-latest
@@ -110,7 +112,7 @@ jobs:
           name: documentation
           path: build/github/pages
           if-no-files-found: error
-      - uses: Kooraseru-Hub/CI-Packages/packages/documentation/preview@1339cccda7451615ea5309a55995611068b9364f
+      - uses: Kooraseru-Hub/CI-Packages/packages/documentation/preview@741c63e247e59e24333a9345fe0dafec65b9d94b
         id: preview
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         with:
@@ -126,7 +128,7 @@ jobs:
         run: |
           node dependencies/managed/packages/documentation/build/renderer/build.cjs
           mv build/github/pages build/github/preview
-      - uses: Kooraseru-Hub/CI-Packages/packages/documentation/preview@1339cccda7451615ea5309a55995611068b9364f
+      - uses: Kooraseru-Hub/CI-Packages/packages/documentation/preview@741c63e247e59e24333a9345fe0dafec65b9d94b
         if: steps.preview.outputs.enabled == 'true'
         with:
           config: config/targets.toml

@@ -5,6 +5,8 @@ on:
     branches: [source]
 permissions:
   contents: read
+env:
+  CLOUDFLARE_PAGES_PROJECT: ${{ vars.CLOUDFLARE_PAGES_PROJECT }}
 jobs:
   build:
     uses: ./.github/workflows/ci.yml
@@ -47,7 +49,7 @@ jobs:
         if: ${{ !cancelled() }}
         with:
           repository: Kooraseru-Hub/CI-Packages
-          ref: 1339cccda7451615ea5309a55995611068b9364f
+          ref: 741c63e247e59e24333a9345fe0dafec65b9d94b
           path: build/ci-packages
           persist-credentials: false
       - name: Verify Cloudflare preview project access

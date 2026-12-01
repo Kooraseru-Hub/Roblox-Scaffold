@@ -5,6 +5,8 @@ on:
     workflows: [CI]
     types: [completed]
 permissions: {}
+env:
+  CLOUDFLARE_PAGES_PROJECT: ${{ vars.CLOUDFLARE_PAGES_PROJECT }}
 jobs:
   resolve:
     if: github.event.workflow_run.event == 'pull_request' && contains(fromJSON('["success","failure"]'), github.event.workflow_run.conclusion)
@@ -77,7 +79,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: '24'
-      - uses: Kooraseru-Hub/CI-Packages/packages/documentation/preview@1339cccda7451615ea5309a55995611068b9364f
+      - uses: Kooraseru-Hub/CI-Packages/packages/documentation/preview@741c63e247e59e24333a9345fe0dafec65b9d94b
         id: preview-settings
         with:
           mode: build-settings
@@ -91,7 +93,7 @@ jobs:
           run-id: ${{ github.event.workflow_run.id }}
           github-token: ${{ github.token }}
           path: build/preview-candidate
-      - uses: Kooraseru-Hub/CI-Packages/packages/documentation/preview@1339cccda7451615ea5309a55995611068b9364f
+      - uses: Kooraseru-Hub/CI-Packages/packages/documentation/preview@741c63e247e59e24333a9345fe0dafec65b9d94b
         if: steps.preview-settings.outputs.enabled == 'true'
         with:
           mode: native
