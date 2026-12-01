@@ -1,7 +1,7 @@
 # Package records
 
-`.github/config/publishing/packages/settings.toml` owns shared GitHub Packages publication policy. Each direct folder
-under `.github/config/publishing/packages/` is discovered as a separate package; its folder name is its
+`config/publishing/packages/settings.toml` owns shared GitHub Packages publication policy. Each direct folder
+under `config/publishing/packages/` is discovered as a separate package; its folder name is its
 identity. No central package list is maintained.
 
 Each folder requires:
@@ -27,7 +27,7 @@ files = ["build/artifacts/MyLibrary.1.0.0.nupkg"]
 format = "nuget"
 version = "1.0.0"
 repository = "your-account/your-repository"
-# repository may instead name an explicit alias in .github/config/targets.toml.
+# repository may instead name an explicit alias in config/targets.toml.
 ```
 
 The files must already exist; staging never transforms a binary into a registry
@@ -59,3 +59,5 @@ Descriptions are staged for a registry adapter to consume; this template does no
 claim to update a remote package description without an installed adapter.
 
 Actual credentials belong in GitHub Secrets, never in these files.
+
+A project with no package record directories stages an empty `index.json`. This records an explicit no-package outcome and allows persistent archives to retain the same inventory structure; no registry publication has occurred.

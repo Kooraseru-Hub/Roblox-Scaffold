@@ -5,7 +5,7 @@ Use Template's authored default branch as the starting point. Keep product chang
 ## First commit
 
 1. Create the repository from Template in the organization. Clone it and run the dependency loader and readiness commands from the root README.
-2. Replace the demonstration source and tests. Keep only the host contracts your product actually supports; update the native build/test workflow if the product does not build Windows executables.
+2. Replace the demonstration source and tests. For a pure Luau library, remove the Windows host folders under `source/hosts/`, `source/main.c`, the matching demo folders in `config/publishing/packages/`, and the sample release (or set its asset globs to `[]`). Keep `config/publishing/packages/settings.toml`. Native compile/test jobs then skip automatically; validation, documentation, generated branches and release staging still run. Do not edit the workflow merely to remove a host.
 3. Author the public README in `content/docs/repository/README.md`, documentation in `content/docs/`, and badges in `content/images/badges/sources.json`. Remove irrelevant examples, release records and distribution records; do not copy another project's IDs.
 4. Set publication targets and generated branch records in `config/`. Keep Roblox and DevForum disabled until their actual adapters and destinations are configured.
 5. Run preflight and open a PR. Confirm the required CI gate, generated branch artifact, documentation artifact and preview link.

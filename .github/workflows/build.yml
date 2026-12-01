@@ -11,6 +11,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       hosts: ${{ steps.hosts.outputs.matrix }}
+      has-hosts: ${{ steps.hosts.outputs.has-hosts }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -20,10 +21,14 @@ jobs:
         with:
           node-version: '24'
       - id: hosts
-        run: echo "matrix=$(node .github/components/quality/workflows/hosts.cjs)" >> "$GITHUB_OUTPUT"
+        run: |
+          set -euo pipefail
+          hosts="$(node .github/components/quality/workflows/hosts.cjs)"
+          printf 'matrix=%s\nhas-hosts=%s\n' "$hosts" "$(jq 'length > 0' <<< "$hosts")" >> "$GITHUB_OUTPUT"
   build:
     name: compile (${{ matrix.host.id }})
     needs: matrix
+    if: needs.matrix.outputs.has-hosts == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -51,6 +56,7 @@ jobs:
   test:
     name: test (${{ matrix.host.id }})
     needs: [matrix, build]
+    if: needs.matrix.outputs.has-hosts == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -143,7 +149,8 @@ jobs:
           if-no-files-found: error
   releases:
     name: releases
-    needs: [build, test]
+    needs: [matrix, build, test]
+    if: ${{ !cancelled() && needs.matrix.result == 'success' && ((needs.matrix.outputs.has-hosts == 'true' && needs.build.result == 'success' && needs.test.result == 'success') || (needs.matrix.outputs.has-hosts == 'false' && needs.build.result == 'skipped' && needs.test.result == 'skipped')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -156,6 +163,7 @@ jobs:
           node-version: '24'
       - run: node dependencies/packages/core/dependencyLoader/index.ts --only luau.lute --exec luau.lute --version
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        if: needs.matrix.outputs.has-hosts == 'true'
         with:
           pattern: application-*
           merge-multiple: true

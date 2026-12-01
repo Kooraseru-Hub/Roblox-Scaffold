@@ -14,7 +14,7 @@ See the [new-package checklist](config/projects/START-HERE.md) for product setup
    node dependencies/packages/core/dependencyLoader/index.ts
    ```
 
-3. Replace the example source and host contracts in `source/`. Modify `.github/workflows/ci.yml` to match your project's build and test commands.
+3. Replace the example source and host contracts in `source/`. Remove unused demonstration host contracts and package records; the matrix automatically skips native builds for pure libraries. See the new-package checklist.
 4. Run local checks or push a PR:
 
    ```sh
