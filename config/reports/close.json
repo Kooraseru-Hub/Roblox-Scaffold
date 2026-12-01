@@ -3,7 +3,7 @@
   "jobs": {
     "retire": {
       "label": "Retire preview",
-      "jobName": "Retire preview",
+      "jobName": "retire preview",
       "failure": "Inspect preview deployment logs and reconcile the closed pull request using the manual Preview workflow."
     }
   }

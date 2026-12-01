@@ -1,4 +1,4 @@
-name: Build stage
+name: Build
 on:
   workflow_call:
 permissions:
@@ -7,6 +7,7 @@ env:
   CLOUDFLARE_PAGES_PROJECT: ${{ vars.CLOUDFLARE_PAGES_PROJECT }}
 jobs:
   matrix:
+    name: matrix
     runs-on: ubuntu-latest
     outputs:
       hosts: ${{ steps.hosts.outputs.matrix }}
@@ -21,7 +22,7 @@ jobs:
       - id: hosts
         run: echo "matrix=$(node .github/components/quality/workflows/hosts.cjs)" >> "$GITHUB_OUTPUT"
   build:
-    name: Compile (${{ matrix.host.id }})
+    name: compile (${{ matrix.host.id }})
     needs: matrix
     strategy:
       fail-fast: false
@@ -38,7 +39,7 @@ jobs:
         with:
           node-version: '24'
       - run: node dependencies/packages/core/dependencyLoader/index.ts --only luau.lute --exec luau.lute --version
-      - name: Build host
+      - name: build host
         env:
           CI_HOST_TARGET: ${{ matrix.host.id }}
         run: dependencies/managed/bin/lute/lute run .github/components/source/build/run.luau
@@ -48,7 +49,7 @@ jobs:
           path: build/artifacts/application/${{ matrix.host.file }}
           if-no-files-found: error
   test:
-    name: Test (${{ matrix.host.id }})
+    name: test (${{ matrix.host.id }})
     needs: [matrix, build]
     strategy:
       fail-fast: false
@@ -63,7 +64,7 @@ jobs:
         continue-on-error: true
         with:
           name: application-${{ matrix.host.id }}
-      - name: Wait for artifact availability
+      - name: wait for artifact availability
         if: steps.download.outcome == 'failure'
         shell: pwsh
         run: Start-Sleep -Seconds 10
@@ -73,7 +74,7 @@ jobs:
         continue-on-error: true
         with:
           name: application-${{ matrix.host.id }}
-      - name: Wait for artifact availability (final attempt)
+      - name: wait for artifact availability (final attempt)
         if: steps.retry.outcome == 'failure'
         shell: pwsh
         run: Start-Sleep -Seconds 20
@@ -81,7 +82,7 @@ jobs:
         if: steps.retry.outcome == 'failure'
         with:
           name: application-${{ matrix.host.id }}
-      - name: Run native executable
+      - name: run native executable
         shell: pwsh
         env:
           HOST_FILE: ${{ matrix.host.file }}
@@ -92,6 +93,7 @@ jobs:
           $expected = @($env:EXPECTED | ConvertFrom-Json)
           if (($actual -join "`n") -cne ($expected -join "`n")) { throw "Unexpected output: $actual" }
   documentation:
+    name: documentation
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -103,7 +105,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: '24'
-      - name: Prepare product rule dependencies
+      - name: prepare product rule dependencies
         run: node dependencies/packages/core/dependencyLoader/index.ts
       - run: node dependencies/managed/packages/documentation/build/renderer/build.cjs
       - run: test -s build/github/pages/index.html
@@ -120,7 +122,7 @@ jobs:
           config: config/targets.toml
         env:
           PR_NUMBER: ${{ github.event.pull_request.number }}
-      - name: Build PR preview
+      - name: build pr preview
         if: steps.preview.outputs.enabled == 'true'
         env:
           DOCS_BASE: ${{ steps.preview.outputs.base }}
@@ -140,6 +142,7 @@ jobs:
           path: build/github/preview
           if-no-files-found: error
   releases:
+    name: releases
     needs: [build, test]
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -157,9 +160,9 @@ jobs:
           pattern: application-*
           merge-multiple: true
           path: build/artifacts/application
-      - name: Stage package records
+      - name: stage package records
         run: dependencies/managed/bin/lute/lute run .github/components/distribution/packages/build/run.luau
-      - name: Stage release records
+      - name: stage release records
         run: dependencies/managed/bin/lute/lute run .github/components/distribution/releases/build/run.luau
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
@@ -179,6 +182,7 @@ jobs:
           path: build/github/releases
           if-no-files-found: error
   branches:
+    name: generated branches
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

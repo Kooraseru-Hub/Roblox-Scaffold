@@ -1,5 +1,5 @@
 name: Publish
-run-name: "Publish · ${{ inputs.target }} · ${{ github.ref_name }}"
+run-name: "Publish · ${{ inputs.target }}"
 on:
   workflow_dispatch:
     inputs:
@@ -14,13 +14,32 @@ concurrency:
   group: publish-${{ github.ref }}
   cancel-in-progress: false
 jobs:
+  validate:
+    name: Validate
+    uses: ./.github/workflows/validate.yml
+    permissions:
+      contents: read
   build:
-    uses: ./.github/workflows/ci.yml
+    name: Build
+    uses: ./.github/workflows/build.yml
+    permissions:
+      contents: read
+  required:
+    name: CI Required
+    if: ${{ always() }}
+    needs: [validate, build]
+    runs-on: ubuntu-latest
     permissions:
       contents: read
       actions: read
+    steps:
+      - name: check required results
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: jq -e 'all(.[]; .result == "success")' <<< "$RESULTS"
   github:
-    needs: build
+    name: GitHub
+    needs: required
     if: github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch && inputs.target != 'rehearse'
     uses: ./.github/workflows/github.yml
     permissions:
@@ -30,9 +49,9 @@ jobs:
     with:
       target: ${{ inputs.target }}
   report:
-    name: Execution report
+    name: execution report
     if: ${{ always() }}
-    needs: [build, github]
+    needs: [validate, build, required, github]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -45,7 +64,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: '24'
-      - uses: Kooraseru-Hub/CI-Packages/packages/reporting@149cd7f2159634802ea1ad2f57624c4d36c86978
+      - uses: Kooraseru-Hub/CI-Packages/packages/reporting@06dfa2b0c1d6e4fcba38277f96e9af4ccc93699b
         with:
           results: ${{ toJSON(needs) }}
           config: config/reports/publish.json

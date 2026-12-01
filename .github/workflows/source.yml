@@ -8,14 +8,32 @@ permissions:
 env:
   CLOUDFLARE_PAGES_PROJECT: ${{ vars.CLOUDFLARE_PAGES_PROJECT }}
 jobs:
+  validate:
+    name: Validate
+    uses: ./.github/workflows/validate.yml
+    permissions:
+      contents: read
   build:
-    uses: ./.github/workflows/ci.yml
+    name: Build
+    uses: ./.github/workflows/build.yml
+    permissions:
+      contents: read
+  required:
+    name: CI Required
+    if: ${{ always() }}
+    needs: [validate, build]
+    runs-on: ubuntu-latest
     permissions:
       contents: read
       actions: read
+    steps:
+      - name: check required results
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: jq -e 'all(.[]; .result == "success")' <<< "$RESULTS"
   shared-app:
-    name: Verify shared credentials
-    needs: build
+    name: verify shared credentials
+    needs: required
     if: github.ref_name == github.event.repository.default_branch
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -29,14 +47,14 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: '24'
-      - name: Create repository-scoped App token
+      - name: create repository-scoped app token
         id: app
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           app-id: ${{ vars.APP_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
           permission-metadata: read
-      - name: Verify organization App installation
+      - name: verify organization app installation
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           APP_SLUG: ${{ steps.app.outputs.app-slug }}
@@ -52,7 +70,7 @@ jobs:
           ref: 741c63e247e59e24333a9345fe0dafec65b9d94b
           path: build/ci-packages
           persist-credentials: false
-      - name: Verify Cloudflare preview project access
+      - name: verify cloudflare preview project access
         if: ${{ !cancelled() }}
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_PAGES_API_TOKEN }}
@@ -70,9 +88,9 @@ jobs:
           })().catch(error=>{console.error(error.message);process.exitCode=1;});
           NODE
   report:
-    name: Execution report
+    name: execution report
     if: ${{ always() }}
-    needs: [build, shared-app]
+    needs: [validate, build, required, shared-app]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -85,7 +103,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: '24'
-      - uses: Kooraseru-Hub/CI-Packages/packages/reporting@149cd7f2159634802ea1ad2f57624c4d36c86978
+      - uses: Kooraseru-Hub/CI-Packages/packages/reporting@06dfa2b0c1d6e4fcba38277f96e9af4ccc93699b
         with:
           results: ${{ toJSON(needs) }}
           config: config/reports/source.json
