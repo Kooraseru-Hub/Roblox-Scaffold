@@ -20,7 +20,7 @@ test("the PR build does not receive publication credentials and only trusted def
  assert.match(job,/gh api \/installation\/repositories/);
  assert.match(job,/verifyProjectHost/);
  assert.match(job,/CLOUDFLARE_API_TOKEN: \$\{\{ secrets\.CLOUDFLARE_PAGES_API_TOKEN \}\}/);
- assert.match(job,/app-id: \$\{\{ vars\.APP_ID \}\}/);
+ assert.match(job,/client-id: \$\{\{ vars\.APP_CLIENT_ID \|\| vars\.APP_ID \}\}/);
  assert.doesNotMatch(workflow("ci"),/secrets\.(APP_PRIVATE_KEY|CLOUDFLARE_PAGES_API_TOKEN)/);
  assert.match(review,/GH_TOKEN: \$\{\{ github\.token \}\}/);
 });
@@ -31,11 +31,12 @@ test("manual and automatic preview builds use the same shared documentation rend
 test("trusted inline reviews use scoped App authentication and the authenticated bot slug",()=>{
  const source=workflow("review").split("\n  review:\n")[1].split("\n  preview:\n")[0];
  assert.match(source,/uses: actions\/create-github-app-token@[a-f0-9]{40}/);
- assert.match(source,/permission-actions: read/);
- assert.match(source,/permission-contents: read/);
+ assert.match(source,/actions: read/);
+ assert.doesNotMatch(source,/permission-actions: read|permission-contents: read/);
  assert.match(source,/permission-pull-requests: write/);
- assert.match(source,/GH_TOKEN: \$\{\{ steps\.app\.outputs\.token \}\}/);
- assert.match(source,/REVIEW_APP_SLUG: \$\{\{ steps\.app\.outputs\.app-slug \}\}/);
+ assert.match(source,/GH_TOKEN: \$\{\{ steps\.app\.outputs\.token \|\| github\.token \}\}/);
+ assert.match(source,/GH_READ_TOKEN: \$\{\{ github\.token \}\}/);
+ assert.match(source,/REVIEW_APP_SLUG: \$\{\{ steps\.installation\.outputs\.slug \}\}/);
  assert.doesNotMatch(source,/skip-token-revoke: true/);
  assert.doesNotMatch(source,/^\s+(owner|repositories):/m);
  assert.doesNotMatch(workflow("ci"),/create-github-app-token/);
@@ -74,3 +75,5 @@ test("source and publish call reusable stages directly without nesting CI",()=>{
   assert.doesNotMatch(workflow(file),/uses: \.\/\.github\/workflows\/ci\.yml/);
  }
 });
+
+require("../../.github/components/quality/code-review/app-installation.test.cjs");

@@ -34,7 +34,9 @@ jobs:
     if: needs.resolve.outputs.pr != ''
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       contents: read
+      pull-requests: write
     concurrency:
       group: review-pr-${{ needs.resolve.outputs.pr }}
       cancel-in-progress: true
@@ -43,18 +45,24 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+      - name: inspect app installation
+        id: installation
+        env:
+          APP_IDENTITY: ${{ vars.APP_CLIENT_ID || vars.APP_ID }}
+          APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
+        run: node .github/components/quality/code-review/app-installation.cjs
       - name: create review app token
+        if: steps.installation.outputs.can-review == 'true'
         id: app
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
-          app-id: ${{ vars.APP_ID }}
+          client-id: ${{ steps.installation.outputs.client-id }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
-          permission-actions: read
-          permission-contents: read
           permission-pull-requests: write
       - env:
-          GH_TOKEN: ${{ steps.app.outputs.token }}
-          REVIEW_APP_SLUG: ${{ steps.app.outputs.app-slug }}
+          GH_TOKEN: ${{ steps.app.outputs.token || github.token }}
+          GH_READ_TOKEN: ${{ github.token }}
+          REVIEW_APP_SLUG: ${{ steps.installation.outputs.slug }}
           PR_NUMBER: ${{ needs.resolve.outputs.pr }}
           REQUEST_SHA: ${{ needs.resolve.outputs.sha }}
           CI_RUN_ID: ${{ github.event.workflow_run.id }}
