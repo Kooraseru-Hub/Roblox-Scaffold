@@ -168,6 +168,19 @@ jobs:
           pattern: application-*
           merge-multiple: true
           path: build/artifacts/application
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: Kooraseru-Hub/CI-Packages
+          ref: 2b5b4485f526fa39904a99176bcceb07e9971da9
+          path: build/ci-packages
+          persist-credentials: false
+      - name: build Roblox model and source archive
+        run: bash .github/components/source/build/archive.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: roblox-model
+          path: build/artifacts/source/*
+          if-no-files-found: error
       - name: stage package records
         run: dependencies/managed/bin/lute/lute run .github/components/distribution/packages/build/run.luau
       - name: stage release records
