@@ -58,7 +58,7 @@ function render(config,style,template,{repository,runId,sha,needs,jobs=[],artifa
  }
  const failed=Object.values(needs).some(x=>x.result==="failure"),cancelled=Object.values(needs).some(x=>x.result==="cancelled");
  const warn=alerts.some(a=>a.startsWith("> [!WARNING]"));
- const outcome=failed?"failure":cancelled?"cancelled":warn?"warning":"success";
+ const outcome=failed?"failure":cancelled?"cancelled":warn?"warning":!Object.values(needs).some(x=>x.result==="success")?"skipped":"success";
  const header=[badge(style,"status",style.labels[outcome],outcome,style.icons[outcome]),badge(style,"actions","what happened","info","githubactions",base),...(artifacts.some(a=>a&&!a.expired)?[badge(style,"artifacts","the evidence","artifacts","lu:Package",base+"#artifacts")]:[])].join("\n  ");
  const body=[example?"> [!NOTE]\n> Layout example (not a live publication result).":"","> Source: [`"+esc(sha.slice(0,12))+"`](https://github.com/"+repository+"/commit/"+sha+")","","## Execution","",table(["Job","Status","Details"],rows),"",alerts.length?"## Required actions\n\n"+alerts.join("\n\n"):"","",config.quality?"## Code review\n\n"+table(["Check","Errors","Warnings","Info"],qrows)+"\n":"",...notes.map(x=>"\n"+x)].join("\n").trim();
  return template.replace(/\{\{(title|subtitle|badges|body)\}\}/g,(_,k)=>({title:attr(config.title),subtitle:attr(config.subtitle||repository.split("/")[1]),badges:header,body})[k]).replace(/—/g,"–").replace(/ · /g,", ").replace(/·/g,",");
@@ -72,7 +72,9 @@ async function main(){
  try{jobs=await collect(context);}catch{console.warn("Job details unavailable");}
  try{artifacts=(await collectArtifacts(context)).artifacts;}catch{console.warn("Artifact inventory unavailable");}
  const quality=config.quality?readQuality(artifacts,context):{};
- fs.appendFileSync(e.GITHUB_STEP_SUMMARY,render(config,style,template,{...context,needs,jobs,artifacts,quality,links:{}}));
+ const base="https://github.com/"+e.GITHUB_REPOSITORY;
+ const links={publish:base+"/actions/workflows/publish.yml",preview:base+"/actions/workflows/preview.yml",maintenance:base+"/actions/workflows/maintenance.yml",settings:base+"/settings/environments"};
+ fs.appendFileSync(e.GITHUB_STEP_SUMMARY,render(config,style,template,{...context,needs,jobs,artifacts,quality,links}));
 }
 module.exports={render,badge};
 if(require.main===module)main().catch(error=>{console.error(error.message);process.exitCode=1;});

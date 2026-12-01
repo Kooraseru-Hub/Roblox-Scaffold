@@ -1,8 +1,8 @@
 -- .github/components/governance/branches/build/readmeTemplate.luau
 --!strict
 
-local Json = require("@formats/json")
-local Process = require("@lute/process")
+const Json = require("@formats/json")
+const Process = require("@lute/process")
 
 local ReadmeTemplate = {}
 

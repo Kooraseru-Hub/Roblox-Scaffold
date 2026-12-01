@@ -27,3 +27,7 @@ Maintain `.github/workflows/actions.lock` when changing action references and ke
 Before moving a path, inspect producers, consumers, schema references, imports, editor aliases and tests. Report unverified live previews, storage writes, publication, and skipped targets as such. The editor and CI share rule contracts; keep local setup compatible with Node.js, Git and the declared toolchain.
 
 A package may have zero native host records. In that case the matrix reports an empty inventory, native compile/test jobs skip, and release staging continues without downloading nonexistent native artifacts. A malformed present host is an error. Empty package inventories are explicit manifests, not evidence of registry publication.
+
+## Status messages
+
+All CI status messages use the shared organization badge resolver, centered report layout, semantic status slots, real job results and actionable links. Define operation-specific presentation in `config/reports/`; do not duplicate styling in YAML or use Registry-specific content in a generic consumer. Link artifacts only when present and unexpired. Clearly distinguish failures, cancellations, skipped work, rehearsals and confirmed publication. Preserve one CI-owned PR summary, never overwrite a human comment, and never advertise a stale preview as current. Trusted PR feedback runs from the default branch, not the proposed PR revision.

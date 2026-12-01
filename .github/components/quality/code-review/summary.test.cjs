@@ -40,3 +40,12 @@ test("never reuse stale preview or change human comment",async()=>{
  assert.match(f.comments[1].body,/Address failed checks/);
  assert.match(f.comments[1].body,/Failed jobs: `documentation`/);
 });
+
+
+test("a failed deployment never advertises a previously confirmed preview as current",()=>{
+ const {render}=require("./summary.cjs");
+ const body=render({repository,sha,status:"success",run:"123",preview:"https://pr-42.example.pages.dev/owner/repo/",previewResult:"failure",theme});
+ assert.match(body,/Deployment failed/);
+ assert.doesNotMatch(body,/pages\.dev|#artifacts/);
+ assert.match(body,/## Required actions/);
+});

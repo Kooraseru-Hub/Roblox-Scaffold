@@ -4,7 +4,7 @@
 local Fs = require("@std/fs")
 local Toml = require("@formats/toml")
 local Glob = require("@formats/glob")
-local ReadmeTemplate = require("./readmeTemplate")
+const ReadmeTemplate = require("./readmeTemplate")
 
 local CONFIG_ROOT = "config/branches"
 local CONTENT_ROOT = "content/docs/repository"

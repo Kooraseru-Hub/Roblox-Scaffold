@@ -27,8 +27,8 @@ function render({repository,sha,status,run,preview,reviewResult,previewResult,fa
  if(tableRows.length)rows.push('<div align="center">\n<table align="center">\n<thead><tr><th>Check</th><th>Status</th></tr></thead>\n<tbody>\n'+tableRows.join("\n")+'\n</tbody>\n</table>\n</div>');
  else rows.push(status==="pending"?"Pending validation.":"See workflow results for validation details.");
  rows.push("","## Documentation preview","");
- if(preview)rows.push("<!-- **Website:** [Open preview]("+preview+") -->",centered([badge(theme,"documentation","go look at it","documentation.2","outline",preview)]));
- else if(previewResult==="failure")rows.push("> [!WARNING]\n> Deployment failed. Inspect the PR Results workflow.");
+ if(previewResult==="failure")rows.push("> [!WARNING]\n> Deployment failed. Inspect the PR Results workflow.");
+ else if(preview)rows.push("<!-- **Website:** [Open preview]("+preview+") -->",centered([badge(theme,"documentation","go look at it","documentation.2","outline",preview)]));
  else rows.push(status==="failure"?"Not updated because validation failed.":status==="pending"?"Pending validation and deployment.":"No current preview confirmed.");
  if(status==="failure"||reviewResult==="failure"||previewResult==="failure"){
   rows.push("","## Required actions","","> [!WARNING]\n> Address failed checks and any unresolved inline review findings.");
