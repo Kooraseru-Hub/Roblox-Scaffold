@@ -30,7 +30,7 @@
 	},
 
 	// Luau Language Server
-	"luau-lsp.platform.type": "standard",
+	"luau-lsp.platform.type": "roblox",
 	"luau-lsp.analyzeLuaFiles": false,
 	"luau-lsp.ignoreGlobs": [
 		"**/_Index/**",
@@ -39,8 +39,10 @@
 		"rules-old/**"
 	],
 	"luau-lsp.diagnostics.workspace": true,
-	"luau-lsp.sourcemap.enabled": false,
+	"luau-lsp.sourcemap.enabled": true,
 	"luau-lsp.sourcemap.autogenerate": false,
+	"luau-lsp.sourcemap.sourcemapFile": "sourcemap.json",
+	"luau-lsp.diagnostics.strictDatamodelTypes": true,
 	"luau-lsp.server.baseLuaurc": ".vscode/config/luau/.luaurc",
 	"luau-lsp.fflags.enableNewSolver": true,
 	"luau-lsp.fflags.sync": false,

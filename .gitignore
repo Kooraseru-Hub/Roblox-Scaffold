@@ -33,3 +33,5 @@
 
 # Favicon staged into Starlight's public assets for Astro.
 /ci/components/documentation/pages/build/starlight/public/images/favicon.png
+
+/sourcemap.json

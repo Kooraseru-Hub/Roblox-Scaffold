@@ -14,7 +14,7 @@ repository = "current"
 # Cloudflare Pages is the only preview host; ci/run-preview-* refs are temporary.
 [github.previews]
 # Use the organization's shared Direct Upload project; no per-repository host.
-enabled = true
+enabled = false
 shared = true
 pull_requests = true
 branches = true
