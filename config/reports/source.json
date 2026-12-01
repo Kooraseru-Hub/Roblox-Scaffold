@@ -1,38 +1,34 @@
 {
-  "title": "Source validation",
+  "title": "Action summary",
+  "subtitle": "Source validation",
   "quality": true,
   "jobs": {
-    "build": {
-      "label": "Build and validation",
-      "failure": "Inspect the failing build or validation step, correct the source, and rerun CI.",
-      "dependsOn": [],
-      "group": "Build and validation",
-      "jobName": "Build"
-    },
-    "shared-app": {
-      "label": "Shared credentials",
-      "jobName": "verify shared credentials",
-      "group": "Initialization",
-      "dependsOn": [
-        "required"
-      ],
-      "failure": "Inspect the organization App installation and Cloudflare project verification.",
-      "skip": "Only verified on source pushes"
-    },
     "validate": {
       "label": "Validate",
-      "jobName": "Validate",
-      "group": "Validation",
-      "failure": "Inspect configuration and review failures."
+      "jobName": "Validate"
+    },
+    "build": {
+      "label": "Build and validation",
+      "jobName": "Build"
     },
     "required": {
       "label": "ci required",
-      "jobName": "CI Required",
-      "group": "Validation",
-      "dependsOn": [
-        "validate",
-        "build"
-      ]
+      "jobName": "CI Required"
+    },
+    "shared-app": {
+      "label": "Shared credentials",
+      "jobName": "verify shared credentials"
+    }
+  },
+  "repairs": {
+    "Build": {
+      "failure": "Inspect the failing build or validation step, correct the source, and rerun CI."
+    },
+    "verify shared credentials": {
+      "failure": "Inspect the organization App installation and Cloudflare project verification."
+    },
+    "Validate": {
+      "failure": "Inspect configuration and review failures."
     }
   }
 }

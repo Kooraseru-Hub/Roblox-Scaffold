@@ -1,72 +1,46 @@
 {
-  "title": "Publication execution report",
+  "title": "Action summary",
+  "subtitle": "Publication",
+  "quality": true,
   "jobs": {
-    "build": {
-      "label": "Build and validation",
-      "failure": "Inspect the failing build or validation step, correct the source, and rerun CI.",
-      "dependsOn": [],
-      "group": "Build and validation",
-      "jobName": "Build"
-    },
-    "releases": {
-      "label": "GitHub releases",
-      "failure": "Inspect release definitions, tags and generated assets. Correct the release source and dispatch Publish with target releases.",
-      "dependsOn": [
-        "required"
-      ],
-      "skip": "Not requested by this operation",
-      "group": "GitHub"
-    },
-    "branches": {
-      "label": "Generated branches",
-      "failure": "Inspect the generated branch artifact, current destination branch and expected heads. Reconcile conflicting updates before dispatching target branches.",
-      "dependsOn": [
-        "required"
-      ],
-      "skip": "Not requested by this operation",
-      "group": "GitHub"
-    },
-    "pages-artifact": {
-      "label": "Pages artifact",
-      "failure": "Inspect the documentation build artifact and correct missing or invalid files.",
-      "dependsOn": [
-        "required"
-      ],
-      "group": "GitHub"
-    },
-    "pages": {
-      "label": "GitHub Pages",
-      "failure": "Inspect the deployment step and repository Pages settings. Correct configuration and dispatch target pages.",
-      "dependsOn": [
-        "pages-artifact"
-      ],
-      "skip": "Not requested by this operation",
-      "group": "GitHub"
-    },
-    "github": {
-      "label": "GitHub publication",
-      "group": "Distribution",
-      "dependsOn": [
-        "required"
-      ],
-      "failure": "Inspect the release, generated branch or Pages job logs. Correct the specific failure before retrying the selected operation.",
-      "jobName": "GitHub"
-    },
     "validate": {
       "label": "Validate",
-      "jobName": "Validate",
-      "group": "Validation",
-      "failure": "Inspect configuration and review failures."
+      "jobName": "Validate"
+    },
+    "build": {
+      "label": "Build and validation",
+      "jobName": "Build"
     },
     "required": {
       "label": "ci required",
-      "jobName": "CI Required",
-      "group": "Validation",
-      "dependsOn": [
-        "validate",
-        "build"
-      ]
+      "jobName": "CI Required"
+    },
+    "github": {
+      "label": "GitHub publication",
+      "jobName": "GitHub"
     }
   },
-  "quality": true
+  "repairs": {
+    "Build": {
+      "failure": "Inspect the failing build or validation step, correct the source, and rerun CI."
+    },
+    "GitHub releases": {
+      "failure": "Inspect release definitions, tags and generated assets. Correct the release source and dispatch Publish with target releases."
+    },
+    "Generated branches": {
+      "failure": "Inspect the generated branch artifact, current destination branch and expected heads. Reconcile conflicting updates before dispatching target branches."
+    },
+    "Pages artifact": {
+      "failure": "Inspect the documentation build artifact and correct missing or invalid files."
+    },
+    "GitHub Pages": {
+      "failure": "Inspect the deployment step and repository Pages settings. Correct configuration and dispatch target pages."
+    },
+    "GitHub": {
+      "failure": "Inspect the release, generated branch or Pages job logs. Correct the specific failure before retrying the selected operation."
+    },
+    "Validate": {
+      "failure": "Inspect configuration and review failures."
+    }
+  }
 }
