@@ -33,12 +33,12 @@ function commentsFor(findings, files) {
   return comments;
 }
 
-function gh(args, input) {
-  return execFileSync("gh", args, { input, encoding: "utf8", timeout: 45000, maxBuffer: 24 * 1024 * 1024 });
+function gh(args, input, token) {
+  return execFileSync("gh", args, { input, encoding: "utf8", timeout: 45000, maxBuffer: 24 * 1024 * 1024, env: token ? {...process.env, GH_TOKEN:token} : process.env });
 }
 
-function api(endpoint, paginated = false) {
-  const data = JSON.parse(gh(["api", endpoint, ...(paginated ? ["--paginate", "--slurp"] : [])]));
+function api(endpoint, paginated = false, token) {
+  const data = JSON.parse(gh(["api", endpoint, ...(paginated ? ["--paginate", "--slurp"] : [])],undefined,token));
   return paginated ? data.flat() : data;
 }
 
@@ -138,14 +138,14 @@ function main(env = process.env) {
     return pull.state === "open" && pull.head.sha === sha;
   };
   if (!isCurrent()) return;
-  const artifacts = api("repos/" + repository + "/actions/runs/" + run + "/artifacts?per_page=100").artifacts;
+  const artifacts = api("repos/" + repository + "/actions/runs/" + run + "/artifacts?per_page=100",false,env.GH_READ_TOKEN).artifacts;
   const findings = [];
   let completeReports = 0;
   for (const name of reportNames) {
     if (!artifacts.some(item => item.name === name && !item.expired && item.size_in_bytes <= 4 * 1024 * 1024)) continue;
     const directory = fs.mkdtempSync(path.join(temp, "template-diagnostics-"));
     try {
-      gh(["run", "download", run, "--repo", repository, "--name", name, "--dir", directory]);
+      gh(["run", "download", run, "--repo", repository, "--name", name, "--dir", directory],undefined,env.GH_READ_TOKEN);
       const file = path.join(directory, "diagnostics.json");
       const stat = fs.lstatSync(file, { throwIfNoEntry: false });
       if (!stat?.isFile() || stat.size > 8 * 1024 * 1024) continue;
