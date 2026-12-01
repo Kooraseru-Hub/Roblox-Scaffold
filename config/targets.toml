@@ -13,11 +13,9 @@ repository = "current"
 
 # Cloudflare Pages is the only preview host; ci/run-preview-* refs are temporary.
 [github.previews]
+# Use the organization's shared Direct Upload project; no per-repository host.
 enabled = true
+shared = true
 pull_requests = true
 branches = true
 retention_days = 14
-# Set this to your existing Cloudflare Pages Direct Upload project.
-cloudflare_project = "template"
-# Cloudflare may assign a different public hostname than the project name.
-cloudflare_domain = "template-2pq.pages.dev"

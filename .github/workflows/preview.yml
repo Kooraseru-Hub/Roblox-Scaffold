@@ -16,6 +16,8 @@ on:
         description: Branch name (for branch targets)
         default: ''
 permissions: {}
+env:
+  CLOUDFLARE_PAGES_PROJECT: ${{ vars.CLOUDFLARE_PAGES_PROJECT }}
 jobs:
   resolve:
     if: github.ref_name == github.event.repository.default_branch
@@ -34,7 +36,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: Kooraseru-Hub/CI-Packages/packages/documentation/preview@1339cccda7451615ea5309a55995611068b9364f
+      - uses: Kooraseru-Hub/CI-Packages/packages/documentation/preview@741c63e247e59e24333a9345fe0dafec65b9d94b
         id: target
         with:
           mode: manual-resolve
@@ -94,7 +96,7 @@ jobs:
         with:
           name: documentation-preview
           path: build/preview-candidate
-      - uses: Kooraseru-Hub/CI-Packages/packages/documentation/preview@1339cccda7451615ea5309a55995611068b9364f
+      - uses: Kooraseru-Hub/CI-Packages/packages/documentation/preview@741c63e247e59e24333a9345fe0dafec65b9d94b
         with:
           mode: manual
           config: config/targets.toml
