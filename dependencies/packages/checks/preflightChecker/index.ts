@@ -5,7 +5,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { effective, loadPolicy, policyFile } from "../ruleLinter/policy.cjs";
-import { mountedSources } from "./robloxSources.cjs";
+import { mountedSources, diagnosticSource } from "./robloxSources.cjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
 const ignoredDirectories = new Set([".git", ".codex", ".workspace", "node_modules", "vendor", "rules-old"]);
@@ -62,7 +62,7 @@ function compilerDiagnostics(output: string, source: string): Diagnostic[] {
 			const match = line.match(/^(.*):(\d+)\.(\d+)(?:-\d+\.\d+)?: ([^:]+): (.*)$/);
 			if (match) {
 				const [, file, row, column, category, message] = match;
-				diagnostics.push({ file, line: Number(row), column: Number(column), severity: /^(TypeError|SyntaxError)$/.test(category) ? "error" : "warning", source, message });
+				diagnostics.push({ file: diagnosticSource(file), line: Number(row), column: Number(column), severity: /^(TypeError|SyntaxError)$/.test(category) ? "error" : "warning", source, message });
 			}
 			continue;
 		}
@@ -178,9 +178,10 @@ function editorLuauChecks(): void {
 			if (!match) continue;
 			const [, file, row, column, category, message] = match;
 			reported = true;
-			if (!inputKeys.has(fileKey(file)) || seen.has(line)) continue;
+			const physical = diagnosticSource(file);
+			if (!inputKeys.has(fileKey(physical)) || seen.has(line)) continue;
 			seen.add(line);
-			finding(file, Number(row), Number(column), /^(TypeError|SyntaxError)$/.test(category) ? "error" : "warning", source, message);
+			finding(physical, Number(row), Number(column), /^(TypeError|SyntaxError)$/.test(category) ? "error" : "warning", source, message);
 		}
 		if (result.error || (result.status !== 0 && !reported)) {
 			finding(toolConfig, 1, 1, "error", source, result.error?.message || "Workspace analysis failed.");
