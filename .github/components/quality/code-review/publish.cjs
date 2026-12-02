@@ -46,10 +46,14 @@ function api(endpoint, paginated = false, token) {
 // a human discussion, even when the original bot finding has disappeared.
 function owned(thread, appSlug = "") {
   const first = thread.comments?.nodes?.[0];
-  const login = first?.author?.login;
-  const legacy = ["github-actions", "github-actions[bot]"].includes(login);
-  const app = /^[a-z0-9][a-z0-9-]*$/i.test(appSlug) && login?.toLowerCase() === (appSlug + "[bot]").toLowerCase();
-  return first && (legacy || app) &&
+  // GraphQL's Bot actor exposes the App slug without the REST [bot] suffix.
+  // Require the actor's Bot type before normalizing the login so a human
+  // account with the same slug cannot be mistaken for our review publisher.
+  if (first?.author?.__typename !== "Bot" || typeof first.author.login !== "string") return false;
+  const login = first.author.login.toLowerCase().replace(/\[bot\]$/, "");
+  const legacy = login === "github-actions";
+  const app = /^[a-z0-9][a-z0-9-]*$/i.test(appSlug) && login === appSlug.toLowerCase();
+  return (legacy || app) &&
     /^<!-- template-review:[a-f0-9]{64} -->\n/.test(first.body || "");
 }
 
@@ -97,7 +101,7 @@ function reviewThreads(repository, pr) {
       reviewThreads(first:100,after:$cursor) {
         pageInfo { hasNextPage endCursor }
         nodes { id isResolved isOutdated path line diffSide
-          comments(first:1) { totalCount nodes { body author { login } } } }
+          comments(first:1) { totalCount nodes { body author { __typename login } } } }
       }
     } }
   }`;
@@ -116,7 +120,9 @@ function reviewThreads(repository, pr) {
 
 function resolveThread(id, mutate = graphql) {
   try {
-    mutate("mutation($id:ID!) { resolveReviewThread(input:{threadId:$id}) { thread { id isResolved } } }", { id });
+    const result = mutate("mutation($id:ID!) { resolveReviewThread(input:{threadId:$id}) { thread { id isResolved } } }", { id });
+    if (result.resolveReviewThread?.thread?.id !== id || result.resolveReviewThread.thread.isResolved !== true)
+      throw new Error("GitHub did not confirm review thread resolution");
     return true;
   } catch (error) {
     // GitHub may require contents:write even for the bot's own threads.
@@ -170,23 +176,30 @@ function main(env = process.env) {
   const appSlug = env.REVIEW_APP_SLUG || "";
   if (!/^[a-z0-9][a-z0-9-]*$/i.test(appSlug)) throw new Error("Missing authenticated review App identity");
   const plan = reconcile(desired, reviewThreads(repository, pr), complete, files, appSlug);
+  console.log("Review reconciliation: " + desired.size + " current findings, " +
+    plan.comments.length + " new comments, " + plan.resolve.length + " obsolete/duplicate threads; reports complete: " + complete);
+  let resolved = 0;
+  let unresolved = 0;
   // Resolve before posting replacements. Recheck the head before every write.
   // Query each candidate again so a newly added human reply is not closed.
   for (const id of plan.resolve) {
     if (!isCurrent()) return;
     const current = graphql(`query($id:ID!) { node(id:$id) {
       ... on PullRequestReviewThread { id isResolved viewerCanResolve
-        comments(first:1) { totalCount nodes { body author { login } } }
+        comments(first:1) { totalCount nodes { body author { __typename login } } }
       }
     } }`, { id }).node;
     if (!current || current.isResolved || current.comments.totalCount !== 1 || !owned(current, appSlug)) continue;
     if (!isCurrent()) return;
     if (current.viewerCanResolve === false) {
-      console.log("Obsolete bot thread requires manual resolution.");
+      console.warn("::warning::Obsolete bot thread cannot be resolved by the App: " + id);
+      unresolved++;
       continue;
     }
-    resolveThread(id);
+    if (resolveThread(id)) resolved++;
+    else unresolved++;
   }
+  console.log("Review reconciliation: resolved " + resolved + ", permission-blocked " + unresolved);
   submitReviews(plan.comments, isCurrent, comments => {
     gh(["api", "--method", "POST", endpoint + "/reviews", "--input", "-"], JSON.stringify({
       commit_id: sha,
