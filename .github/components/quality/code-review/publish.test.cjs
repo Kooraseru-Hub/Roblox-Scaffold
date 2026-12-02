@@ -43,13 +43,13 @@ test("review refresh reuses shifted findings and resolves only obsolete bot-only
   const desired = commentsFor([finding, {...finding, line:3,message:"New finding"}], files);
   const old = [...commentsFor([{...finding,line:3}], files).values()][0];
   const thread = (id, overrides = {}) => ({ id, path:file, line:2, diffSide:"RIGHT", isOutdated:false, isResolved:false,
-    comments:{ totalCount:1, nodes:[{body:old.body,author:{login:"github-actions"}}]}, ...overrides });
+    comments:{ totalCount:1, nodes:[{body:old.body,author:{__typename:"Bot",login:"github-actions"}}]}, ...overrides });
   const existing = [
     thread("shifted"),
     thread("duplicate"),
     thread("outdated",{isOutdated:true,line:null}),
-    thread("human",{comments:{totalCount:1,nodes:[{body:old.body,author:{login:"human"}}]}}),
-    thread("discussion",{line:1,comments:{totalCount:2,nodes:[{body:old.body,author:{login:"github-actions"}}]}}),
+    thread("human",{comments:{totalCount:1,nodes:[{body:old.body,author:{__typename:"User",login:"human"}}]}}),
+    thread("discussion",{line:1,comments:{totalCount:2,nodes:[{body:old.body,author:{__typename:"Bot",login:"github-actions"}}]}}),
     thread("already-resolved",{line:1,isResolved:true}),
     thread("omitted-patch",{path:"other.luau"}),
   ];
@@ -66,22 +66,51 @@ test("manually resolved current findings are not recreated on reruns", () => {
   const desired = commentsFor([{file,line:1,source:"Rules",severity:"warning",message:"A finding"}],files);
   const item = [...desired.values()][0];
   const thread = {id:"closed",path:file,line:1,diffSide:"RIGHT",isResolved:true,isOutdated:false,
-    comments:{totalCount:1,nodes:[{body:item.body,author:{login:"github-actions[bot]"}}]}};
+    comments:{totalCount:1,nodes:[{body:item.body,author:{__typename:"Bot",login:"github-actions[bot]"}}]}};
   assert.deepEqual(reconcile(desired,[thread],true,files),{comments:[],resolve:[]});
 });
 
 test("only GitHub's known thread resolution permission refusal is nonfatal", () => {
-  assert.equal(resolveThread("test", () => ({})), true);
+  assert.equal(resolveThread("test", () => ({resolveReviewThread:{thread:{id:"test",isResolved:true}}})), true);
   assert.equal(resolveThread("test", () => { throw Object.assign(new Error("GraphQL failed"), { stderr: "Resource not accessible by integration" }); }), false);
   assert.throws(() => resolveThread("test", () => { throw new Error("HTTP 500"); }), /HTTP 500/);
 });
 
-test("authenticated App reviews and legacy bot reviews are recognized, not lookalikes", () => {
+test("authenticated GraphQL Bot actors are recognized with or without REST suffixes", () => {
   const {owned}=require("./publish.cjs");
-  const root=login=>({comments:{nodes:[{author:{login},body:"<!-- template-review:"+"a".repeat(64)+" -->\nFinding"}]}});
+  const root=(login, type="Bot")=>({comments:{nodes:[{author:{login,__typename:type},body:"<!-- template-review:"+"a".repeat(64)+" -->\nFinding"}]}});
+  assert.equal(owned(root("example-hub"),"example-hub"),true);
   assert.equal(owned(root("example-hub[bot]"),"example-hub"),true);
+  assert.equal(owned(root("github-actions"),"example-hub"),true);
   assert.equal(owned(root("github-actions[bot]"),"example-hub"),true);
-  assert.equal(owned(root("example-hub"),"example-hub"),false);
+  assert.equal(owned(root("example-hub","User"),"example-hub"),false);
+  assert.equal(owned(root("github-actions","User"),"example-hub"),false);
+  assert.equal(owned(root("example-hub","Organization"),"example-hub"),false);
   assert.equal(owned(root("other-app[bot]"),"example-hub"),false);
-  assert.equal(owned(root("example-hub[bot]"),""),false);
+  assert.equal(owned(root("example-hub"),""),false);
+  assert.equal(owned({comments:{nodes:[{author:{login:"example-hub"},body:"<!-- template-review:"+"a".repeat(64)+" -->\nFinding"}]}},"example-hub"),false);
+});
+
+test("App reruns reuse current GraphQL threads and resolve stale and duplicate bot-only findings",()=>{
+  const file="source/Networker/init.luau";
+  const files=[{filename:file,patch:"@@ -0,0 +1,3 @@\n+first\n+second\n+third"}];
+  const finding={file,line:1,source:"Rules",severity:"warning",message:"Current"};
+  const desired=commentsFor([finding],files);
+  const current=[...desired.values()][0];
+  const stale=[...commentsFor([{...finding,line:2,message:"Fixed"}],files).values()][0];
+  const thread=(id,item,author={__typename:"Bot",login:"example-hub"},totalCount=1)=>({
+    id,path:file,line:item.line,diffSide:"RIGHT",isOutdated:false,isResolved:false,
+    comments:{totalCount,nodes:[{author,body:item.body}]}
+  });
+  const existing=[thread("current",current),thread("duplicate",current),thread("fixed",stale),
+    thread("human",stale,{__typename:"User",login:"example-hub"}),
+    thread("discussion",stale,undefined,2)];
+  assert.deepEqual(reconcile(desired,existing,true,files,"example-hub"),{comments:[],resolve:["duplicate","fixed"]});
+  assert.deepEqual(reconcile(desired,existing,false,files,"example-hub"),{comments:[],resolve:[]});
+  assert.deepEqual(reconcile(new Map(),existing,true,files,"example-hub").resolve,["current","duplicate","fixed"]);
+});
+
+test("thread resolution must be confirmed by GitHub",()=>{
+  assert.throws(()=>resolveThread("test",()=>({})),/did not confirm/);
+  assert.throws(()=>resolveThread("test",()=>({resolveReviewThread:{thread:{id:"test",isResolved:false}}})),/did not confirm/);
 });
