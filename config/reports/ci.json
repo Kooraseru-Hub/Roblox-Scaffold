@@ -20,7 +20,7 @@
       "failure": "Inspect platform and test-discovery configuration."
     },
     "Build": {
-      "failure": "Inspect the failing build, host test, documentation or release rehearsal job."
+      "failure": "Inspect the failing Roblox model, documentation, package or release rehearsal job."
     },
     "Tests": {
       "failure": "Inspect failing test suites and their build artifacts."
