@@ -19,4 +19,10 @@ function mountedSources(map, root) {
     return sources;
 }
 
-module.exports = { mountedSources };
+// Luau LSP's GNU formatter appends the virtual DataModel path to its
+// physical source path. CI must match the physical path, not the display label.
+function diagnosticSource(file) {
+    return file.replace(/(\.luau) \[game\/[^\r\n]*\]$/, "$1");
+}
+
+module.exports = { mountedSources, diagnosticSource };

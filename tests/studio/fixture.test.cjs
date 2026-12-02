@@ -16,3 +16,14 @@ test("Roblox analyzer membership follows generated mounted module paths",()=>{
     assert.equal(files.has(path.join(root,"dependencies/packages/tool.luau")),false);
     assert.throws(()=>mountedSources({className:"DataModel",children:[{className:"ModuleScript",filePaths:["../escape.luau"]}]},root));
 });
+
+
+test("Roblox analyzer diagnostics retain physical source paths for changed-file matching", () => {
+    const { diagnosticSource } = require("../../dependencies/packages/checks/preflightChecker/robloxSources.cjs");
+    const file = "tests/network/benchmarks/Matrix.luau";
+    assert.equal(diagnosticSource(file + " [game/ReplicatedStorage/NetworkerTests/Matrix]"), file);
+    assert.equal(diagnosticSource("C:\\workspace\\source\\Module.luau [game/ReplicatedStorage/Module]"), "C:\\workspace\\source\\Module.luau");
+    assert.equal(diagnosticSource(file), file);
+    assert.equal(diagnosticSource(file + " [unrelated]"), file + " [unrelated]");
+    assert.equal(new Set([file]).has(diagnosticSource(file + " [game/ReplicatedStorage/NetworkerTests/Matrix]")), true);
+});
