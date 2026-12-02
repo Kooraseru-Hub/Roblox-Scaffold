@@ -25,6 +25,11 @@
       "runtime": "node",
       "entry": "benchmark.test.cjs",
       "timeoutSeconds": 60
+    },
+    "roblox-build": {
+      "runtime": "node",
+      "entry": "roblox-build.test.cjs",
+      "timeoutSeconds": 60
     }
   }
 }
