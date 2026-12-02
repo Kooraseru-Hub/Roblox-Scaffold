@@ -6,6 +6,7 @@ import { migrateLayout } from "./migration.ts";
 import { load } from "./loader.ts";
 import { execute } from "./providers.ts";
 import { withStage } from "./publication.ts";
+import { refreshRuleView } from "./ruleView.ts";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
 
@@ -84,7 +85,10 @@ export async function main(args: string[], workspace = root): Promise<number> {
 	const generated = contained(workspace, "dependencies/managed");
 	const executable = await withStage(generated, async stage => {
 		const selected = await load(workspace, generated, stage, update, reportProgress, requested, only);
-		if (!update) generateBridges(workspace);
+		if (!update) {
+			if (!only || only.includes("tools.organizationRules")) refreshRuleView(workspace);
+			generateBridges(workspace);
+		}
 		return selected;
 	});
 	return executable ? execute(executable.path, executable.interpreter, args.slice(2)) : 0;
