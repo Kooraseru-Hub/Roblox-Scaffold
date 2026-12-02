@@ -199,6 +199,41 @@
         "sourcePath": "packages/reporting",
         "packagePath": "packages/reporting"
       }
+    },
+    "tools.robloxLuauAnalyzer": {
+      "provider": "github-release",
+      "options": {
+        "repository": "JohnnyMorganz/luau-lsp",
+        "version": "1.70.1",
+        "packagePath": "packages/luauLsp",
+        "binaryPath": "bin/luauLsp",
+        "platforms": {
+          "win32-x64": {
+            "asset": "luau-lsp-win64.zip",
+            "executable": "luau-lsp.exe"
+          },
+          "win32-arm64": {
+            "asset": "luau-lsp-win64.zip",
+            "executable": "luau-lsp.exe"
+          },
+          "linux-x64": {
+            "asset": "luau-lsp-linux-x86_64.zip",
+            "executable": "luau-lsp"
+          },
+          "linux-arm64": {
+            "asset": "luau-lsp-linux-arm64.zip",
+            "executable": "luau-lsp"
+          },
+          "darwin-arm64": {
+            "asset": "luau-lsp-macos.zip",
+            "executable": "luau-lsp"
+          },
+          "darwin-x64": {
+            "asset": "luau-lsp-macos.zip",
+            "executable": "luau-lsp"
+          }
+        }
+      }
     }
   }
 }
