@@ -325,6 +325,45 @@
         "commit": "1ac0212c661c6eaba610404e9bae1ad0db88b65b",
         "sourcePath": "packages/reporting"
       }
+    },
+    "tools.robloxLuauAnalyzer": {
+      "provider": "github-release",
+      "fingerprint": "f6f68e7c0a7f93f2d2dff32f516c15356c602804f8b6bdb9192775a059e020f5",
+      "resolution": {
+        "version": "1.70.1",
+        "platforms": {
+          "win32-x64": {
+            "asset": "luau-lsp-win64.zip",
+            "digest": "sha256:64225b9738102a30de6ee09fb28e5a3827edc402ecf2a6364af570312468159f",
+            "url": "https://github.com/JohnnyMorganz/luau-lsp/releases/download/1.70.1/luau-lsp-win64.zip"
+          },
+          "win32-arm64": {
+            "asset": "luau-lsp-win64.zip",
+            "digest": "sha256:64225b9738102a30de6ee09fb28e5a3827edc402ecf2a6364af570312468159f",
+            "url": "https://github.com/JohnnyMorganz/luau-lsp/releases/download/1.70.1/luau-lsp-win64.zip"
+          },
+          "linux-x64": {
+            "asset": "luau-lsp-linux-x86_64.zip",
+            "digest": "sha256:1a2ea1ae4f98f8946cefd970a4b54853e11ab4775e6932faa7f60cf920346567",
+            "url": "https://github.com/JohnnyMorganz/luau-lsp/releases/download/1.70.1/luau-lsp-linux-x86_64.zip"
+          },
+          "linux-arm64": {
+            "asset": "luau-lsp-linux-arm64.zip",
+            "digest": "sha256:6062345b95124ca937b8c324b74bc3fddb1d6919ba133c58f8b17945ce1acbc2",
+            "url": "https://github.com/JohnnyMorganz/luau-lsp/releases/download/1.70.1/luau-lsp-linux-arm64.zip"
+          },
+          "darwin-arm64": {
+            "asset": "luau-lsp-macos.zip",
+            "digest": "sha256:7d3936e8dec6dc77547abd061d2e950da392562a5f94858b880f23dba50d84cd",
+            "url": "https://github.com/JohnnyMorganz/luau-lsp/releases/download/1.70.1/luau-lsp-macos.zip"
+          },
+          "darwin-x64": {
+            "asset": "luau-lsp-macos.zip",
+            "digest": "sha256:7d3936e8dec6dc77547abd061d2e950da392562a5f94858b880f23dba50d84cd",
+            "url": "https://github.com/JohnnyMorganz/luau-lsp/releases/download/1.70.1/luau-lsp-macos.zip"
+          }
+        }
+      }
     }
   }
 }
