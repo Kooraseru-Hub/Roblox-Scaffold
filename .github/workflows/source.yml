@@ -87,10 +87,21 @@ jobs:
             console.log('Cloudflare Pages project verified: '+host);
           })().catch(error=>{console.error(error.message);process.exitCode=1;});
           NODE
+  benchmark:
+    name: Benchmark
+    needs: required
+    if: github.ref_name == github.event.repository.default_branch
+    uses: ./.github/workflows/benchmark.yml
+    permissions:
+      contents: read
+    secrets:
+      ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
+      RCLONE_OAUTH: ${{ secrets.RCLONE_OAUTH }}
+      RCLONE_CLIENT_SECRET: ${{ secrets.RCLONE_CLIENT_SECRET }}
   report:
     name: execution report
     if: ${{ always() }}
-    needs: [validate, build, required, shared-app]
+    needs: [validate, build, required, shared-app, benchmark]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

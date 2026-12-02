@@ -79,7 +79,7 @@ test("source and publish call reusable stages directly without nesting CI",()=>{
 
 require("../../.github/components/quality/code-review/app-installation.test.cjs");
 
-test("persistent storage is an explicit accepted-branch operation, not a prerequisite for ordinary CI",()=>{
+test("persistent storage is restricted to trusted accepted-branch operations",()=>{
  const publish=workflow("publish"),storage=publish.split("\n  storage:\n")[1].split("\n  report:\n")[0];
  assert.match(storage,/inputs\.target == 'storage'/);
  assert.match(storage,/github\.ref_name == github\.event\.repository\.default_branch/);
@@ -87,7 +87,7 @@ test("persistent storage is an explicit accepted-branch operation, not a prerequ
  assert.match(storage,/RCLONE_OAUTH: \$\{\{ secrets\.RCLONE_OAUTH \}\}/);
  assert.match(storage,/name: persistent-storage-receipt/);
  assert.doesNotMatch(storage,/rclone (?:sync|purge|delete)|GITHUB_STEP_SUMMARY/);
- for(const name of ["ci","build","validate","review","source","preview","close"])assert.doesNotMatch(workflow(name),/RCLONE_OAUTH|RCLONE_CLIENT_SECRET/);
+ for(const name of ["ci","build","validate","review","preview","close"])assert.doesNotMatch(workflow(name),/RCLONE_OAUTH|RCLONE_CLIENT_SECRET/);
 });
 
 
@@ -104,7 +104,7 @@ test("external publication has explicit confirmation and protected credential jo
  }
  assert.match(roblox,/environment: roblox-publish/);
  assert.match(devforum,/environment: ci-devforum/);
- for(const name of ["ci","build","validate","review","source","preview","close"])assert.doesNotMatch(workflow(name),/secrets\.(ROBLOX_API_KEY|DEVFORUM_USER_API_KEY)/);
+ for(const name of ["ci","build","validate","review","preview","close"])assert.doesNotMatch(workflow(name),/secrets\.(ROBLOX_API_KEY|DEVFORUM_USER_API_KEY)/);
 });
 
 test("trusted summary and preview writers use the same scoped App identity",()=>{
@@ -118,4 +118,30 @@ test("trusted summary and preview writers use the same scoped App identity",()=>
  }
  assert.match(workflow("review"),/GH_READ_TOKEN: \$\{\{ github\.token \}\}/);
  assert.doesNotMatch(workflow("ci"),/create-github-app-token/);
+});
+
+test("automatic benchmark credentials are confined to a protected accepted-source reusable job",()=>{
+ const source=workflow("source");
+ const benchmark=source.split("\n  benchmark:\n")[1].split("\n  report:\n")[0];
+ const remaining=source.replace("\n  benchmark:\n"+benchmark,"");
+ assert.match(source,/^  push:\n    branches: \[source\]/m);
+ assert.match(benchmark,/needs: required/);
+ assert.match(benchmark,/if: github\.ref_name == github\.event\.repository\.default_branch/);
+ assert.match(benchmark,/uses: \.\/\.github\/workflows\/benchmark\.yml/);
+ assert.match(benchmark,/contents: read/);
+ assert.match(benchmark,/ROBLOX_API_KEY: \$\{\{ secrets\.ROBLOX_API_KEY \}\}/);
+ assert.match(benchmark,/RCLONE_OAUTH: \$\{\{ secrets\.RCLONE_OAUTH \}\}/);
+ assert.match(benchmark,/RCLONE_CLIENT_SECRET: \$\{\{ secrets\.RCLONE_CLIENT_SECRET \}\}/);
+ assert.doesNotMatch(remaining,/RCLONE_OAUTH|RCLONE_CLIENT_SECRET|secrets\.(ROBLOX_API_KEY|DEVFORUM_USER_API_KEY)/);
+ assert.doesNotMatch(benchmark,/DEVFORUM_USER_API_KEY|secrets: inherit/);
+ const reusable=workflow("benchmark");
+ assert.match(reusable,/^  workflow_call:/m);
+ assert.doesNotMatch(reusable,/^  (pull_request|pull_request_target|workflow_run):/m);
+ assert.match(reusable,/environment: roblox-test/);
+ assert.match(reusable,/github\.ref_name == github\.event\.repository\.default_branch/);
+ assert.match(reusable,/github\.event_name == 'push'/);
+ assert.match(reusable,/needs\.validate\.result == 'success'/);
+ assert.match(reusable,/inputs\.confirm_private_destination/);
+ assert.match(reusable,/if: steps\.cache\.outputs\.status == 'measure'/);
+ assert.match(reusable,/persist-credentials: false/);
 });

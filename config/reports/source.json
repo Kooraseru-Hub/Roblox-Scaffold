@@ -18,6 +18,10 @@
     "shared-app": {
       "label": "Shared credentials",
       "jobName": "verify shared credentials"
+    },
+    "benchmark": {
+      "label": "Benchmark",
+      "jobName": "Benchmark"
     }
   },
   "repairs": {
@@ -29,6 +33,9 @@
     },
     "Validate": {
       "failure": "Inspect configuration and review failures."
+    },
+    "Benchmark": {
+      "failure": "Inspect benchmark setup, private Roblox destination, and persistent storage logs."
     }
   }
 }
