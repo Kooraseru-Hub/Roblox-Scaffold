@@ -34,7 +34,8 @@ test("trusted inline reviews use scoped App authentication and the authenticated
  assert.match(source,/actions: read/);
  assert.doesNotMatch(source,/permission-actions: read|permission-contents: read/);
  assert.match(source,/permission-pull-requests: write/);
- assert.match(source,/GH_TOKEN: \$\{\{ steps\.app\.outputs\.token \|\| github\.token \}\}/);
+ assert.match(source,/GH_TOKEN: \$\{\{ steps\.app\.outputs\.token \}\}/);
+ assert.doesNotMatch(source,/GH_TOKEN: \$\{\{ steps\.app\.outputs\.token \|\| github\.token \}\}/);
  assert.match(source,/GH_READ_TOKEN: \$\{\{ github\.token \}\}/);
  assert.match(source,/REVIEW_APP_SLUG: \$\{\{ steps\.installation\.outputs\.slug \}\}/);
  assert.doesNotMatch(source,/skip-token-revoke: true/);
@@ -104,4 +105,17 @@ test("external publication has explicit confirmation and protected credential jo
  assert.match(roblox,/environment: roblox-publish/);
  assert.match(devforum,/environment: ci-devforum/);
  for(const name of ["ci","build","validate","review","source","preview","close"])assert.doesNotMatch(workflow(name),/secrets\.(ROBLOX_API_KEY|DEVFORUM_USER_API_KEY)/);
+});
+
+test("trusted summary and preview writers use the same scoped App identity",()=>{
+ for(const [name,slug] of [["pr-summary","SUMMARY_APP_SLUG"],["review","SUMMARY_APP_SLUG"],["review","PREVIEW_APP_SLUG"],["preview","PREVIEW_APP_SLUG"],["close","PREVIEW_APP_SLUG"]]){
+  const source=workflow(name);
+  assert.match(source,/uses: actions\/create-github-app-token@[a-f0-9]{40}/);
+  assert.match(source,/permission-pull-requests: write/);
+  assert.ok(source.includes(slug+": ${{ steps.app.outputs.app-slug }}"));
+  assert.ok(source.includes("GH_LEGACY_TOKEN: ${{ github.token }}"));
+  assert.ok(source.includes("GH_TOKEN: ${{ steps.app.outputs.token }}"));
+ }
+ assert.match(workflow("review"),/GH_READ_TOKEN: \$\{\{ github\.token \}\}/);
+ assert.doesNotMatch(workflow("ci"),/create-github-app-token/);
 });
