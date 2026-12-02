@@ -40,14 +40,16 @@ return Rule.new(function(context: Rule.Context): { Diagnostic.Finding }
 	local lines = context.source:split("\n")
 
 	for _, reference in Query.findAllFromRoot(ast, Utils.isTypeReference).nodes do
-		if reference.prefix ~= nil or reference.name.text ~= "any" then
+		local name = reference.name.text
+		if reference.prefix ~= nil or (name ~= "any" and name ~= "unknown") then
 			continue
 		end
 		local span = reference.name.location
 		findings[#findings + 1] = {
 			line = span.beginLine, column = span.beginColumn,
 			endLine = span.endLine, endColumn = span.endColumn,
-			severity = "error", message = "Use unknown or an explicit type instead of any in Luau annotations.",
+			severity = if name == "any" then "error" else "warning",
+			message = if name == "unknown" then "Avoid explicit unknown; preserve inference or describe the actual type. Review unavoidable untyped boundaries." else "Use an explicit structural type or inference instead of any.",
 		}
 	end
 
