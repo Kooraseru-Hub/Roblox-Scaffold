@@ -22,6 +22,10 @@
     "benchmark": {
       "label": "Benchmark",
       "jobName": "Benchmark"
+    },
+    "source-review": {
+      "label": "Accepted source review",
+      "jobName": "publish accepted source review"
     }
   },
   "repairs": {
@@ -36,6 +40,9 @@
     },
     "Benchmark": {
       "failure": "Inspect benchmark setup, private Roblox destination, and persistent storage logs."
+    },
+    "publish accepted source review": {
+      "failure": "Inspect the accepted-source rule audit and repository App commit-comment permission; rerun the job after correcting the problem."
     }
   }
 }
