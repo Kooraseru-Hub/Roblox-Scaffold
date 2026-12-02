@@ -6,7 +6,7 @@ import { contained, relativePath, type Provider, type RecordValue } from "./cont
 
 export function gitSourceOptions(options: RecordValue) {
     const repository = options.repository, commit = options.commit;
-    if (typeof repository !== "string" || !/^[A-Za-z0-9_-][A-Za-z0-9_.-]*\/[A-Za-z0-9_-][A-Za-z0-9_.-]*$/.test(repository))
+    if (typeof repository !== "string" || !/^[A-Za-z0-9_-][A-Za-z0-9_.-]*\/(?:\.github|[A-Za-z0-9_-][A-Za-z0-9_.-]*)$/.test(repository))
         throw new Error("Expected a GitHub owner/repository");
     if (typeof commit !== "string" || !/^[a-f0-9]{40}$/.test(commit))
         throw new Error("Git source requires an immutable commit SHA");

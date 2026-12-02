@@ -60,6 +60,17 @@ function catalog(root) {
 	const language = "luau";
 	const start = "rules/" + language;
 	const active = path.join(root, start);
+	const manifest = path.join(root, "dependencies/dependencies.json");
+	if (fs.existsSync(manifest)) {
+		const dependency = JSON.parse(fs.readFileSync(manifest, "utf8")).dependencies?.["tools.organizationRules"];
+		if (dependency) {
+			const marker = path.join(root, "rules/.inherited.json");
+			if (!fs.existsSync(marker) || !fs.existsSync(active) ||
+				JSON.parse(fs.readFileSync(marker, "utf8")).commit !== dependency.options.commit) {
+				throw new PolicyError("dependencies/dependencies.json", "Inherited organization rules are missing or stale; run workspace dependency setup");
+			}
+		}
+	}
 	if (!fs.existsSync(active)) return rules;
 	if (fs.lstatSync(path.join(root, "rules")).isSymbolicLink() || fs.lstatSync(active).isSymbolicLink()) {
 		throw new PolicyError(start + "/README.md", "The active rules root must be a real directory");

@@ -35,3 +35,6 @@
 /ci/components/documentation/pages/build/starlight/public/images/favicon.png
 
 /sourcemap.json
+
+# Generated organization rulebook.
+/rules/

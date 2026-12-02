@@ -7,7 +7,6 @@
   "managed": [
     ".github/**",
     "dependencies/packages/**",
-    "rules/**",
     ".vscode/**",
     "schemas/**"
   ]

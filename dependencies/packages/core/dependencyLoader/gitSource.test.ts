@@ -13,3 +13,8 @@ test("Git source resolution is offline and locks the exact repository and source
     assert.deepEqual(await gitSource.resolve(request),{repository:options.repository,commit:options.commit,sourcePath:options.sourcePath});
     assert.throws(()=>gitSource.install({...request,action:"install",resolution:{commit:"b".repeat(40)}}),/lock does not match/);
 });
+
+test("Git source accepts the organization .github repository",()=>{
+    assert.equal(gitSourceOptions({...options,repository:"example/.github"}).repository,"example/.github");
+    assert.throws(()=>gitSourceOptions({...options,repository:"example/.."}),/owner\/repository/);
+});
