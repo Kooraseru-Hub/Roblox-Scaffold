@@ -120,7 +120,7 @@ jobs:
           name: documentation
           path: build/github/pages
           if-no-files-found: error
-      - uses: Kooraseru-Hub/CI-Packages/packages/documentation/preview@741c63e247e59e24333a9345fe0dafec65b9d94b
+      - uses: Kooraseru-Hub/CI-Packages/packages/documentation/preview@ce2256585575cad6d1d807b8d4291036097e2687
         id: preview
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         with:
@@ -136,7 +136,7 @@ jobs:
         run: |
           node .github/components/documentation/pages/build/run.cjs
           mv build/github/pages build/github/preview
-      - uses: Kooraseru-Hub/CI-Packages/packages/documentation/preview@741c63e247e59e24333a9345fe0dafec65b9d94b
+      - uses: Kooraseru-Hub/CI-Packages/packages/documentation/preview@ce2256585575cad6d1d807b8d4291036097e2687
         if: steps.preview.outputs.enabled == 'true'
         with:
           config: config/targets.toml

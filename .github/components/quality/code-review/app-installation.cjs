@@ -21,7 +21,7 @@ async function inspect({issuer,key,repository,request=fetch,now=Math.floor(Date.
 async function main(){
  const result=await inspect({issuer:process.env.APP_IDENTITY,key:process.env.APP_PRIVATE_KEY,repository:process.env.GITHUB_REPOSITORY});
  for(const k of ["actions","contents","pull_requests"])console.log(k+": "+(["read","write"].includes(result.permissions[k])?result.permissions[k]:"none"));
- if(!result.canReview)console.log("::warning title=GitHub App permission::[PERMISSION_DENIED] Installation lacks pull_requests:write; using the repository-scoped review token");
+ if(!result.canReview)console.log("::warning title=GitHub App permission::[PERMISSION_DENIED] Installation lacks pull_requests:write; App feedback cannot be published");
  fs.appendFileSync(process.env.GITHUB_OUTPUT,"client-id="+result.clientId+"\nslug="+result.slug+"\ncan-review="+result.canReview+"\n");
 }
 module.exports={inspect};

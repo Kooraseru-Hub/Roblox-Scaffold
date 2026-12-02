@@ -6,9 +6,11 @@ function centered(items){return '<div align="center">\n  '+items.join("\n  ")+'\
 function badge(theme,label,value,slot,icon,href){const image='<img alt="'+esc(label+": "+value)+'" src="'+esc(Badge.url(theme,{label,value,slot,icon}))+'">';return href?'<a href="'+esc(href)+'">'+image+'</a>':image;}
 const MARKER = "<!-- template-ci:documentation-preview:v1 -->";
 const SHA = /^[a-f0-9]{40}$/;
-function owned(comment) {
-  return Number.isSafeInteger(comment?.id) && comment.user?.id === 41898282 &&
-    typeof comment.body === "string" && comment.body.includes(MARKER);
+function owned(comment, appSlug = "") {
+  if (!Number.isSafeInteger(comment?.id) || typeof comment.body !== "string" || !comment.body.includes(MARKER)) return false;
+  if (!appSlug) return comment.user?.id === 41898282;
+  return /^[a-z0-9][a-z0-9-]*$/i.test(appSlug) &&
+    comment.user?.type === "Bot" && comment.user?.login?.toLowerCase() === (appSlug + "[bot]").toLowerCase();
 }
 function deployed(body, repository, sha) {
   if (!body || !SHA.test(sha)) return null;
@@ -38,33 +40,49 @@ function render({repository,sha,status,run,preview,reviewResult,previewResult,fa
  }
  return rows.join("\n").replace(/—/g,"–").replace(/·/g,",");
 }
-async function sync({repository,pr,sha,status,run,reviewResult,previewResult,theme},request) {
+async function sync({repository,pr,sha,status,run,reviewResult,previewResult,theme,appSlug='',legacyToken,readToken},request) {
   if(!/^[\w.-]+\/[\w.-]+$/.test(repository)||!/^\d+$/.test(pr)||!SHA.test(sha)||
     !["pending","success","failure"].includes(status)||(run&&!/^\d+$/.test(run)))throw Error("Invalid PR summary context");
   const base="/repos/"+repository;
   const current=async()=>{const p=await request("GET",base+"/pulls/"+pr);return p.state==="open"&&p.head.sha===sha&&p.base.repo.full_name===repository;};
   if(!await current())return;
   const list=await request("GET",base+"/issues/"+pr+"/comments?per_page=100",undefined,true);
-  const previous=list.find(owned);
-  const preview=deployed(previous?.body,repository,sha);
-  // Never regress a completed summary if an intake event is delayed.
-  if(status==="pending"&&(preview||previous?.body.includes("/commit/"+sha+")")&&/\*\*CI:\*\* (Passed|Failed)/.test(previous.body)))return;
+  if(appSlug&&!/^[a-z0-9][a-z0-9-]*$/i.test(appSlug))throw Error("Invalid feedback App identity");
+  const previous=list.find(comment=>owned(comment,appSlug));
+  const legacy=appSlug?list.find(comment=>owned(comment)):undefined;
+  if(legacy&&!legacyToken)throw Error("Missing legacy bot token for summary migration");
+  const prior=previous||legacy;
+  const preview=deployed(prior?.body,repository,sha);
+  // Never regress a completed summary when intake is delayed, including migration.
+  const preserve=status==="pending"&&(Boolean(preview)||(prior?.body.includes("/commit/"+sha+")")&&/\*\*CI:\*\* (Passed|Failed)/.test(prior?.body||"")));
   const failedJobs=[],jobs=[],artifacts=[];
   if(status!=="pending"&&run){
-    const pages=await request("GET",base+"/actions/runs/"+run+"/jobs?per_page=100",undefined,true);
-    const inventory=await request("GET",base+"/actions/runs/"+run+"/artifacts?per_page=100",undefined,true);
+    const pages=await request("GET",base+"/actions/runs/"+run+"/jobs?per_page=100",undefined,true,readToken);
+    const inventory=await request("GET",base+"/actions/runs/"+run+"/artifacts?per_page=100",undefined,true,readToken);
     for(const item of inventory.flatMap(page=>page.artifacts||[]))artifacts.push(item);
     for(const item of pages.flatMap(page=>page.jobs||[])){jobs.push(item);if(item.conclusion==="failure"&&typeof item.name==="string")failedJobs.push(item.name);}
   }
-  const body=render({repository,sha,status,run,preview,reviewResult,previewResult,failedJobs,jobs,artifacts,theme:theme||await Badge.load(repository)});
-  if(!await current()||previous?.body===body)return;
-  if(previous)await request("PATCH",base+"/issues/comments/"+previous.id,{body});
-  else await request("POST",base+"/issues/"+pr+"/comments",{body});
+  const body=preserve?prior.body:render({repository,sha,status,run,preview,reviewResult,previewResult,failedJobs,jobs,artifacts,theme:theme||await Badge.load(repository)});
+  if(!await current())return;
+  if(previous){
+    if(previous.body!==body)await request("PATCH",base+"/issues/comments/"+previous.id,{body});
+  }else{
+    const created=await request("POST",base+"/issues/"+pr+"/comments",{body});
+    if(appSlug&&!owned(created,appSlug))throw Error("GitHub did not confirm the expected feedback App author");
+  }
+  // Comment authors cannot be changed. Remove only the verified legacy note,
+  // after its App-authored replacement is present.
+  if(legacy&&await current())await request("DELETE",base+"/issues/comments/"+legacy.id,undefined,false,legacyToken);
 }
-function api(method,endpoint,body,paginate=false){
+function api(method,endpoint,body,paginate=false,token){
   const args=["api","--method",method,endpoint,...(paginate?["--paginate","--slurp"]:[]),...(body?["--input","-"]:[])];
-  const result=JSON.parse(execFileSync("gh",args,{encoding:"utf8",input:body?JSON.stringify(body):undefined,timeout:45000,maxBuffer:8*1024*1024}));
+  const output=execFileSync("gh",args,{encoding:"utf8",input:body?JSON.stringify(body):undefined,timeout:45000,maxBuffer:8*1024*1024,env:token?{...process.env,GH_TOKEN:token}:process.env});
+  const result=output.trim()?JSON.parse(output):null;
   return paginate?result.flat():result;
 }
 module.exports={sync,render,deployed,owned};
-if(require.main===module)sync({repository:process.env.GITHUB_REPOSITORY,pr:process.env.PR_NUMBER,sha:process.env.REQUEST_SHA,status:process.env.CI_STATUS,run:process.env.CI_RUN_ID,reviewResult:process.env.REVIEW_RESULT,previewResult:process.env.PREVIEW_RESULT},api).catch(e=>{console.error(e.message);process.exitCode=1});
+if(require.main===module){
+  const appSlug=process.env.SUMMARY_APP_SLUG;
+  if(!appSlug){console.error("Missing authenticated feedback App identity");process.exitCode=1;}
+  else sync({repository:process.env.GITHUB_REPOSITORY,pr:process.env.PR_NUMBER,sha:process.env.REQUEST_SHA,status:process.env.CI_STATUS,run:process.env.CI_RUN_ID,reviewResult:process.env.REVIEW_RESULT,previewResult:process.env.PREVIEW_RESULT,appSlug,legacyToken:process.env.GH_LEGACY_TOKEN,readToken:process.env.GH_READ_TOKEN},api).catch(e=>{console.error(e.message);process.exitCode=1});
+}

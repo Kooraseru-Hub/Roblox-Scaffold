@@ -49,3 +49,29 @@ test("a failed deployment never advertises a previously confirmed preview as cur
  assert.doesNotMatch(body,/pages\.dev|#artifacts/);
  assert.match(body,/## Required actions/);
 });
+
+
+test("App owns the summary and safely migrates only marked Actions comments",async()=>{
+ const appSlug="kooraseru-hub",legacyToken="legacy",readToken="read",writes=[];
+ const comments=[
+  {id:1,user:{id:41898282},body:marker+"\n**Revision:** ["+sha.slice(0,12)+"](https://github.com/"+repository+"/commit/"+sha+")\n<!-- **CI:** Passed -->"},
+  {id:2,user:{login:appSlug+"[bot]",type:"User"},body:marker}
+ ];
+ const request=async(method,url,body,paginated,token)=>{
+  if(method==="GET"&&url.includes("/pulls/"))return {state:"open",head:{sha},base:{repo:{full_name:repository}}};
+  if(method==="GET"&&url.includes("/actions/runs/")){assert.equal(token,readToken);return [{jobs:[],artifacts:[]}];}
+  if(method==="GET")return comments.slice();
+  writes.push([method,token]);
+  if(method==="POST"){const result={id:3,user:{login:appSlug+"[bot]",type:"Bot"},body:body.body};comments.push(result);return result;}
+  if(method==="DELETE"){assert.match(url,/comments\/1$/);comments.splice(comments.findIndex(c=>c.id===1),1);return null;}
+  if(method==="PATCH"){assert.match(url,/comments\/3$/);comments.find(c=>c.id===3).body=body.body;return {};}
+  throw Error("Unexpected request");
+ };
+ const context={repository,sha,pr,appSlug,legacyToken,readToken};
+ await sync({...context,status:"pending"},request);
+ assert.match(comments.find(c=>c.id===3).body,/CI:\*\* Passed/);
+ await sync({...context,status:"success",run:"123"},request);
+ await sync({...context,status:"pending"},request);
+ assert.deepEqual(writes,[["POST",undefined],["DELETE","legacy"],["PATCH",undefined]]);
+ assert.ok(comments.some(c=>c.id===2));
+});

@@ -9,14 +9,15 @@ workflows:
         - 'actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1'
         - 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'
         - 'kooraseru-hub/ci-packages@1339cccda7451615ea5309a55995611068b9364f'
-        - 'kooraseru-hub/ci-packages@741c63e247e59e24333a9345fe0dafec65b9d94b'
+        - 'kooraseru-hub/ci-packages@ce2256585575cad6d1d807b8d4291036097e2687'
     '.github/workflows/ci.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
         - 'actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1'
     '.github/workflows/close.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
+        - 'actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc'
         - 'actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1'
-        - 'kooraseru-hub/ci-packages@741c63e247e59e24333a9345fe0dafec65b9d94b'
+        - 'kooraseru-hub/ci-packages@ce2256585575cad6d1d807b8d4291036097e2687'
     '.github/workflows/github.yml':
         - 'actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346'
         - 'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333'
@@ -28,13 +29,15 @@ workflows:
         - 'actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1'
     '.github/workflows/pr-summary.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
+        - 'actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc'
         - 'actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1'
     '.github/workflows/preview.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
+        - 'actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc'
         - 'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333'
         - 'actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1'
         - 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'
-        - 'kooraseru-hub/ci-packages@741c63e247e59e24333a9345fe0dafec65b9d94b'
+        - 'kooraseru-hub/ci-packages@ce2256585575cad6d1d807b8d4291036097e2687'
     '.github/workflows/publish.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
         - 'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333'
@@ -45,7 +48,7 @@ workflows:
         - 'actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc'
         - 'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333'
         - 'actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1'
-        - 'kooraseru-hub/ci-packages@741c63e247e59e24333a9345fe0dafec65b9d94b'
+        - 'kooraseru-hub/ci-packages@ce2256585575cad6d1d807b8d4291036097e2687'
     '.github/workflows/source.yml':
         - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
         - 'actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc'
@@ -112,8 +115,8 @@ dependencies:
         commit: 'sha1-fb0321896dafdc318a5b1959d8e31c945ff4c59b'
         owner_id: 255195713
         repo_id: 1458028693
-    'kooraseru-hub/ci-packages@741c63e247e59e24333a9345fe0dafec65b9d94b':
+    'kooraseru-hub/ci-packages@ce2256585575cad6d1d807b8d4291036097e2687':
         ref: 'main'
-        commit: 'sha1-741c63e247e59e24333a9345fe0dafec65b9d94b'
+        commit: 'sha1-ce2256585575cad6d1d807b8d4291036097e2687'
         owner_id: 255195713
         repo_id: 1458028693
