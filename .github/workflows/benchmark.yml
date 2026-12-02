@@ -1,5 +1,13 @@
 name: Benchmark
 on:
+  workflow_call:
+    secrets:
+      ROBLOX_API_KEY:
+        required: false
+      RCLONE_OAUTH:
+        required: false
+      RCLONE_CLIENT_SECRET:
+        required: false
   workflow_dispatch:
     inputs:
       confirm_private_destination:
@@ -14,17 +22,17 @@ concurrency:
   cancel-in-progress: false
 jobs:
   validate:
-    if: github.ref_name == github.event.repository.default_branch && inputs.confirm_private_destination
+    if: github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch && inputs.confirm_private_destination
     name: Validate
     uses: ./.github/workflows/validate.yml
     permissions:
       contents: read
   measure:
     needs: validate
-    if: github.ref_name == github.event.repository.default_branch && inputs.confirm_private_destination
-    name: Measure
+    if: ${{ !cancelled() && github.ref_name == github.event.repository.default_branch && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.confirm_private_destination && needs.validate.result == 'success')) }}
+    name: Reconcile benchmark
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     environment: roblox-test
     permissions:
       contents: read
@@ -32,21 +40,70 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: '24'
-      - name: validate benchmark configuration
-        run: node dependencies/packages/checks/testSuites/benchmark.cjs --check
+      - name: resolve configured benchmark
+        id: config
+        run: |
+          set -euo pipefail
+          if [ ! -f config/benchmarks.json ]; then
+            echo "Benchmark setup required: config/benchmarks.json is absent"
+            echo 'enabled=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          node dependencies/packages/checks/testSuites/benchmark.cjs --check
+          echo 'enabled=true' >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        if: steps.config.outputs.enabled == 'true'
+        with:
+          repository: Kooraseru-Hub/CI-Packages
+          ref: 841858242f2c825da8ec7f9d6ecc37f39e3ad9c6
+          path: build/ci-packages
+          persist-credentials: false
+      - name: install storage transport
+        if: steps.config.outputs.enabled == 'true'
+        run: |
+          if ! command -v rclone >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends rclone
+          fi
+      - name: restore verified measurement if inputs are unchanged
+        id: cache
+        if: steps.config.outputs.enabled == 'true'
+        env:
+          RCLONE_OAUTH: ${{ secrets.RCLONE_OAUTH }}
+          RCLONE_CLIENT_SECRET: ${{ secrets.RCLONE_CLIENT_SECRET }}
+          RCLONE_CLIENT_ID: ${{ vars.RCLONE_CLIENT_ID }}
+          STORAGE_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: node dependencies/packages/checks/testSuites/benchmark-cache.cjs load
+      - name: prepare configured benchmark without secrets
+        if: steps.cache.outputs.status == 'measure'
+        run: node dependencies/packages/checks/testSuites/benchmark.cjs --prepare
       - name: run configured benchmark
+        if: steps.cache.outputs.status == 'measure'
         env:
           ROBLOX_TEST_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
           CI_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           ROBLOX_TEST_CONFIRM: private-dedicated
-        run: node dependencies/packages/checks/testSuites/benchmark.cjs
-      - name: retain measured results
+        run: |
+          set -euo pipefail
+          test "$(git ls-remote origin "$GITHUB_REF" | cut -f1)" = "$GITHUB_SHA"
+          node dependencies/packages/checks/testSuites/benchmark.cjs
+      - name: retain measured or cached results
+        if: steps.cache.outputs.status == 'measure' || steps.cache.outputs.status == 'cached'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: benchmark-${{ github.sha }}-${{ github.run_attempt }}
           path: build/artifacts/benchmarks/cloud
           if-no-files-found: error
           retention-days: 30
+      - name: persist verified measurement independently of publication
+        if: steps.cache.outputs.status == 'measure'
+        env:
+          RCLONE_OAUTH: ${{ secrets.RCLONE_OAUTH }}
+          RCLONE_CLIENT_SECRET: ${{ secrets.RCLONE_CLIENT_SECRET }}
+          RCLONE_CLIENT_ID: ${{ vars.RCLONE_CLIENT_ID }}
+          STORAGE_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: node dependencies/packages/checks/testSuites/benchmark-cache.cjs save
