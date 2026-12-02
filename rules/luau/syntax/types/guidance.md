@@ -20,6 +20,8 @@ When a type error appears, resolve it in this order:
 
 Allowed boundary patterns are rare.
 
+Every explicitly written `unknown` is a reviewable warning, including annotations, aliases, nested types, and assertions. Prefer inference or precise structural contracts. Do not discard known type information or default owned APIs to `unknown`. Genuine untyped external boundaries may require it, but must remain visible for review.
+
 Constructor-boundary casts are allowed only when staged metatable construction must pass incomplete `self` through helpers/callbacks typed as the final instance.
 
 Raw input quarantine casts are allowed only at external boundaries before validation.

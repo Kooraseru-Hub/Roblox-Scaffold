@@ -11,8 +11,9 @@ Template checks these fixtures through the Repository rules stage. Expected viol
 | Repeated assertion through parentheses | Violation | [repeated-assertion](invalid/repeated-assertion.luau) |
 | Repeated module-qualified assertion | Violation | [repeated-qualified-assertion](invalid/repeated-qualified-assertion.luau) |
 | Matching name from different modules | Review | [different-qualified-assertions](review/different-qualified-assertions.luau) |
-| Single assertion after boundary validation | Valid | [validated-boundary](valid/validated-boundary.luau) |
-| Different assertions during a boundary conversion | Review | [boundary-conversion](review/boundary-conversion.luau) |
+| Explicit unknown at a validated boundary | Warning | [validated-boundary](invalid/validated-boundary.luau) |
+| Different assertions through unknown | Warning | [boundary-conversion](invalid/boundary-conversion.luau) |
+| Explicit unknown in nested, parameter, and return annotations | Warning | [unknown-annotations](invalid/unknown-annotations.luau) |
 
 Review [qualified-reference](review/qualified-reference.luau) checks that a resolvable imported type produces no repository finding.
 
