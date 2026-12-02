@@ -7,7 +7,7 @@ const { createHash } = require("node:crypto");
 const MAX = 32 * 1024 * 1024;
 const sha = /^[a-f0-9]{40}$/;
 const segment = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
-const validPath = value => typeof value === "string" && value.split("/").every(part => segment.test(part) && part !== "." && part !== "..");
+const validPath = value => typeof value === "string" && value.split("/").every(part => /^[A-Za-z0-9._-]+$/.test(part) && part !== "." && part !== "..");
 const hash = value => createHash("sha256").update(value).digest("hex");
 
 function inputs(commit, config, { cwd = process.cwd(), resolve = file =>

@@ -25,7 +25,7 @@ test("credential-bearing execution requires accepted-source push or confirmed de
 
 const { inputs, trusted: cacheTrusted, save, load } = require("../../dependencies/packages/checks/testSuites/benchmark-cache.cjs");
 const fs = require("node:fs/promises"), os = require("node:os"), path = require("node:path"), {createHash} = require("node:crypto");
-const cacheConfig = { ...config, methodology:1, paths:["source","tests/independent"], outputs:["measurement.json","results.json"] };
+const cacheConfig = { ...config, methodology:1, paths:["source","tests/independent",".github/workflows/benchmark.yml",".vscode/config/luau"], outputs:["measurement.json","results.json"] };
 test("cache identity includes methodology, destination and actual benchmark inputs", () => {
     const identify = (spec, changed=false) => inputs("a".repeat(40),spec,{resolve:p=>changed && p==="tests/independent"?"b".repeat(40):"c".repeat(40)});
     const original = identify(cacheConfig);
