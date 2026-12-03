@@ -1,16 +1,26 @@
 name: PR Results
-run-name: "PR feedback · ${{ github.event.workflow_run.display_title }}"
+run-name: "PR feedback · ${{ github.event.workflow_run.display_title || format('PR #{0}', inputs.pr) }}"
 on:
   workflow_run:
     workflows: [CI]
     types: [completed]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Open PR number to repair
+        type: string
+        required: true
+      ci_run:
+        description: Completed CI run ID for the current PR head
+        type: string
+        required: true
 permissions: {}
 env:
   CLOUDFLARE_PAGES_PROJECT: ${{ vars.CLOUDFLARE_PAGES_PROJECT }}
 jobs:
   resolve:
     name: resolve pull request
-    if: github.event.workflow_run.event == 'pull_request' && contains(fromJSON('["success","failure"]'), github.event.workflow_run.conclusion)
+    if: github.ref_name == github.event.repository.default_branch && (github.event_name == 'workflow_dispatch' || (github.event.workflow_run.event == 'pull_request' && contains(fromJSON('["success","failure"]'), github.event.workflow_run.conclusion)))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -18,59 +28,27 @@ jobs:
       contents: read
       pull-requests: read
     outputs:
-      pr: ${{ steps.resolve.outputs.pr }}
-      sha: ${{ steps.resolve.outputs.sha }}
+      pr: ${{ steps.resolve.outputs.pr || steps.recover.outputs.pr }}
+      sha: ${{ steps.resolve.outputs.sha || steps.recover.outputs.sha }}
+      status: ${{ steps.recover.outputs.status || github.event.workflow_run.conclusion }}
+      run: ${{ steps.recover.outputs.run || github.event.workflow_run.id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
       - id: resolve
+        if: github.event_name == 'workflow_run'
         env:
           GH_TOKEN: ${{ github.token }}
         run: node .github/components/quality/code-review/resolve.cjs open
-  review:
-    name: publish review
-    needs: resolve
-    if: needs.resolve.outputs.pr != ''
-    runs-on: ubuntu-latest
-    permissions:
-      actions: read
-      contents: read
-      pull-requests: write
-    concurrency:
-      group: review-pr-${{ needs.resolve.outputs.pr }}
-      queue: max
-      cancel-in-progress: false
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-      - name: inspect app installation
-        id: installation
+      - id: recover
+        if: github.event_name == 'workflow_dispatch'
         env:
-          APP_IDENTITY: ${{ vars.APP_CLIENT_ID || vars.APP_ID }}
-          APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
-        run: node .github/components/quality/code-review/app-installation.cjs
-      - name: require App review permission
-        if: steps.installation.outputs.can-review != 'true'
-        run: exit 1
-      - name: create review app token
-        id: app
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
-        with:
-          client-id: ${{ steps.installation.outputs.client-id }}
-          private-key: ${{ secrets.APP_PRIVATE_KEY }}
-          permission-pull-requests: write
-      - env:
-          GH_TOKEN: ${{ steps.app.outputs.token }}
-          GH_READ_TOKEN: ${{ github.token }}
-          REVIEW_APP_SLUG: ${{ steps.installation.outputs.slug }}
-          PR_NUMBER: ${{ needs.resolve.outputs.pr }}
-          REQUEST_SHA: ${{ needs.resolve.outputs.sha }}
-          CI_RUN_ID: ${{ github.event.workflow_run.id }}
-        run: node .github/components/quality/code-review/publish.cjs
+          GH_TOKEN: ${{ github.token }}
+          RECOVERY_PR: ${{ inputs.pr }}
+          RECOVERY_RUN: ${{ inputs.ci_run }}
+        run: node .github/components/quality/code-review/recover-summary.cjs
   preview:
     name: deploy preview
     needs: resolve
@@ -133,12 +111,12 @@ jobs:
           CI_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_PAGES_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-  summary:
-    name: update summary
-    needs: [resolve, review, preview]
+  feedback:
+    name: publish PR feedback
+    needs: [resolve, preview]
     if: always() && !cancelled() && needs.resolve.outputs.pr != ''
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 25
     concurrency:
       group: ci-pr-${{ needs.resolve.outputs.pr }}
       queue: max
@@ -156,29 +134,62 @@ jobs:
         with:
           node-version: '24'
       - run: node dependencies/packages/core/dependencyLoader/index.ts --only tools.reporting
+      - name: inspect app installation
+        id: installation
+        env:
+          APP_IDENTITY: ${{ vars.APP_CLIENT_ID || vars.APP_ID }}
+          APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
+        run: node .github/components/quality/code-review/app-installation.cjs
+      - name: require App review permission
+        if: steps.installation.outputs.can-review != 'true'
+        run: exit 1
       - name: create repository-scoped feedback App token
         id: app
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
-          client-id: ${{ vars.APP_CLIENT_ID || vars.APP_ID }}
+          client-id: ${{ steps.installation.outputs.client-id }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
           permission-pull-requests: write
-      - env:
+      - name: update pull request summary
+        env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           SUMMARY_APP_SLUG: ${{ steps.app.outputs.app-slug }}
           GH_LEGACY_TOKEN: ${{ github.token }}
           GH_READ_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ needs.resolve.outputs.pr }}
           REQUEST_SHA: ${{ needs.resolve.outputs.sha }}
-          CI_STATUS: ${{ github.event.workflow_run.conclusion }}
-          CI_RUN_ID: ${{ github.event.workflow_run.id }}
-          REVIEW_RESULT: ${{ needs.review.result }}
+          CI_STATUS: ${{ needs.resolve.outputs.status }}
+          CI_RUN_ID: ${{ needs.resolve.outputs.run }}
+          PREVIEW_RESULT: ${{ needs.preview.result }}
+        run: node .github/components/quality/code-review/summary.cjs
+      - name: replace native review comments
+        id: publish
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          GH_READ_TOKEN: ${{ github.token }}
+          REVIEW_APP_SLUG: ${{ steps.installation.outputs.slug }}
+          PR_NUMBER: ${{ needs.resolve.outputs.pr }}
+          REQUEST_SHA: ${{ needs.resolve.outputs.sha }}
+          CI_RUN_ID: ${{ needs.resolve.outputs.run }}
+        run: node .github/components/quality/code-review/publish.cjs
+      - name: record publication failure in the same summary
+        if: failure() && steps.publish.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          SUMMARY_APP_SLUG: ${{ steps.app.outputs.app-slug }}
+          GH_LEGACY_TOKEN: ${{ github.token }}
+          GH_READ_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ needs.resolve.outputs.pr }}
+          REQUEST_SHA: ${{ needs.resolve.outputs.sha }}
+          CI_STATUS: ${{ needs.resolve.outputs.status }}
+          CI_RUN_ID: ${{ needs.resolve.outputs.run }}
+          REVIEW_RESULT: failure
           PREVIEW_RESULT: ${{ needs.preview.result }}
         run: node .github/components/quality/code-review/summary.cjs
   report:
     name: execution report
     if: ${{ always() && !cancelled() }}
-    needs: [resolve, review, preview, summary]
+    needs: [resolve, preview, feedback]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

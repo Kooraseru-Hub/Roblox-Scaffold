@@ -57,3 +57,13 @@ test("reviews are batched and stop if superseded",()=>{
     assert.equal(reviewBase({CI_ORIGIN_EVENT:"pull_request",CI_DEFAULT_BRANCH:"source"}),"source");
     assert.throws(()=>reviewBase({CI_ORIGIN_EVENT:"pull_request"}),/missing its default branch/);
 });
+
+test("new head replaces old bot-only threads before republishing; reruns reuse current threads",()=>{
+    const desired=commentsFor([finding],files),item=[...desired.values()][0];
+    const sha="a".repeat(40),old="b".repeat(40);
+    const thread=(id,oid,totalCount=1)=>({id,path:file,line:3,diffSide:"RIGHT",isOutdated:false,isResolved:false,
+      comments:{totalCount,nodes:[{body:item.body,originalCommit:{oid},author:{__typename:"Bot",login:"example-hub"}}]}});
+    assert.deepEqual(reconcile(desired,[thread("old",old),thread("human",old,2)],true,files,"example-hub",sha),{comments:[item],remove:["old"]});
+    assert.deepEqual(reconcile(desired,[thread("old",old),thread("current",sha)],true,files,"example-hub",sha),{comments:[],remove:["old"]});
+    assert.deepEqual(reconcile(desired,[thread("old",old)],false,files,"example-hub",sha).remove,[]);
+});

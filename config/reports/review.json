@@ -7,17 +7,13 @@
       "label": "Resolve pull request",
       "jobName": "resolve pull request"
     },
-    "review": {
-      "label": "Publish review",
-      "jobName": "publish review"
-    },
     "preview": {
       "label": "Deploy preview",
       "jobName": "deploy preview"
     },
-    "summary": {
-      "label": "Update summary",
-      "jobName": "update summary"
+    "feedback": {
+      "label": "Publish PR feedback",
+      "jobName": "publish PR feedback"
     }
   },
   "repairs": {
@@ -32,11 +28,8 @@
         }
       ]
     },
-    "publish review": {
-      "failure": "Inspect the review App installation and findings artifact."
-    },
-    "update summary": {
-      "failure": "Inspect the PR comment permissions and shared theme resolver."
+    "publish PR feedback": {
+      "failure": "Inspect the feedback App permissions, summary publication, or native review findings."
     }
   }
 }
