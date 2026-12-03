@@ -5,6 +5,10 @@ on:
       verified:
         description: Every required leaf job completed successfully
         value: ${{ jobs.completion.outputs.verified }}
+      code_warnings:
+        value: ${{ jobs.code-review.outputs.warnings }}
+      rule_warnings:
+        value: ${{ jobs.rules-audit.outputs.warnings }}
 permissions:
   contents: read
 jobs:
@@ -54,6 +58,8 @@ jobs:
     name: code review
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    outputs:
+      warnings: ${{ steps.warning-count.outputs.count }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -70,10 +76,21 @@ jobs:
         with:
           name: code-review-findings
           path: build/code-review
+      - name: Count source warnings
+        id: warning-count
+        run: |
+          count=$(jq --exit-status '
+            if (.diagnostics | type) == "array" then
+              [.diagnostics[] | select(.fixture != true and .severity == "warning")] | length
+            else error("missing diagnostic inventory") end
+          ' build/code-review/diagnostics.json)
+          echo "count=$count" >> "$GITHUB_OUTPUT"
   rules-audit:
     name: rules audit
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    outputs:
+      warnings: ${{ steps.warning-count.outputs.count }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -90,6 +107,15 @@ jobs:
         with:
           name: rules-audit-findings
           path: build/rules-audit
+      - name: Count source warnings
+        id: warning-count
+        run: |
+          count=$(jq --exit-status '
+            if (.diagnostics | type) == "array" then
+              [.diagnostics[] | select(.fixture != true and .severity == "warning")] | length
+            else error("missing diagnostic inventory") end
+          ' build/rules-audit/diagnostics.json)
+          echo "count=$count" >> "$GITHUB_OUTPUT"
   completion:
     name: verify every required job
     if: ${{ always() }}

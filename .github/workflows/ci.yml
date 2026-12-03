@@ -24,6 +24,29 @@ jobs:
     uses: ./.github/workflows/build.yml
     permissions:
       contents: read
+  warnings:
+    name: Code Warnings
+    if: ${{ always() }}
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Require zero source warnings
+        env:
+          VALIDATION: ${{ needs.validate.result }}
+          CODE_WARNINGS: ${{ needs.validate.outputs.code_warnings }}
+          RULE_WARNINGS: ${{ needs.validate.outputs.rule_warnings }}
+        run: |
+          if [[ "$VALIDATION" != success || ! "$CODE_WARNINGS" =~ ^[0-9]+$ || ! "$RULE_WARNINGS" =~ ^[0-9]+$ ]]; then
+            echo "::error::Completed code review and rules audit reports are required."
+            exit 1
+          fi
+          printf 'Code review warnings: %s\nRules audit warnings: %s\n' "$CODE_WARNINGS" "$RULE_WARNINGS"
+          if [[ "$CODE_WARNINGS" != 0 || "$RULE_WARNINGS" != 0 ]]; then
+            echo "::error::Resolve source warnings before merging. See the Code Review and Rules Audit reports."
+            exit 1
+          fi
   required:
     name: CI Required
     if: ${{ always() }}

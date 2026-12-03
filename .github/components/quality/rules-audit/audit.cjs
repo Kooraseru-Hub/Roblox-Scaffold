@@ -24,7 +24,7 @@ function summary(findings, checked, base) {
 		"Blocking errors: " + checked.blocking.length + ". Inline annotations: " + checked.annotations.length +
 			" (" + checked.omitted + " further scoped findings omitted).", "",
 		"| Rule | Errors | Warnings | Information |", "|---|---:|---:|---:|", ...rows, "",
-		"Warnings are advisory. Expected rule-fixture findings are excluded. Download rules-audit-findings for every diagnostic.", "",
+		"Warnings are enforced by the Code Warnings PR check. Expected rule-fixture findings are excluded. Download rules-audit-findings for every diagnostic.", "",
 	].join("\n");
 }
 

@@ -17,5 +17,5 @@ test("Rules Audit retains warnings but only changed-file errors block the PR gat
 	assert.equal(result.annotations.length, 2);
 	const report = summary(findings, result, "source");
 	assert.match(report, /Full repository: 2 errors, 1 warnings/);
-	assert.match(report, /Warnings are advisory/);
+	assert.match(report, /Warnings are enforced by the Code Warnings PR check/);
 });
