@@ -45,7 +45,7 @@ function reconcile(desired, threads, complete, files, appSlug = "") {
   const wanted = new Map([...desired].map(([key, item]) => [signature(item.path, item.line, item.body), key]));
   const covered = new Set();
   const remove = [];
-  
+
 
   // Prefer existing human discussions, then unresolved bot-only threads.
   const ordered = [...threads].sort((a, b) =>

@@ -10,6 +10,10 @@ concurrency:
   group: ci-validation-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
+  policy:
+    uses: Kooraseru-Hub/.github/.github/workflows/lock-review.yml@aa29c75e6d52fd6a75e7fc79b9d98e2f2d585ae8
+    permissions:
+      contents: read
   validate:
     name: Validate
     uses: ./.github/workflows/validate.yml
@@ -23,7 +27,7 @@ jobs:
   required:
     name: CI Required
     if: ${{ always() }}
-    needs: [validate, build]
+    needs: [policy, validate, build]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -32,7 +36,7 @@ jobs:
       - name: check required results
         env:
           RESULTS: ${{ toJSON(needs) }}
-        run: jq -e 'length == 2 and all(.[]; .result == "success" and .outputs.verified == "true")' <<< "$RESULTS"
+        run: jq -e 'keys == ["build", "policy", "validate"] and all(.[]; .result == "success" and .outputs.verified == "true")' <<< "$RESULTS"
   report:
     name: execution report
     needs: [validate, build, required]
