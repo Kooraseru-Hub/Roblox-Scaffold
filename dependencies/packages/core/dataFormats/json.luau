@@ -13,7 +13,7 @@ local function value(input: unknown): Json.Value
 	if type(input) ~= "table" then
 		error(`Unsupported JSON type: {type(input)}`, 0)
 	end
-	local items = input :: { [string | number]: unknown }
+	local items = input
 
 	if #items > 0 then
 		local result: Json.Array = {}
@@ -43,14 +43,14 @@ local function encode(input: unknown): string
 end
 
 --- Convert a decoded JSON value into plain Luau tables recursively.
-local function plain(input: Json.Value): unknown
+local function plain(input: Json.Value): Json.Value
 	if type(input) ~= "table" then
 		return input
 	end
 	local object = Json.asObject(input)
 
 	if object then
-		local result: { [string]: unknown } = {}
+		local result: Json.Object = {}
 		for key, item in object do
 			if type(key) == "string" then
 				result[key] = plain(item)
@@ -59,15 +59,16 @@ local function plain(input: Json.Value): unknown
 		return result
 	end
 
-	local result: { unknown } = {}
-	for _, item in input :: Json.Array do
+	local result: Json.Array = {}
+	local array = assert(Json.asArray(input), "Expected a JSON array")
+	for _, item in array do
 		table.insert(result, plain(item))
 	end
 	return result
 end
 
 --- Deserialize JSON and return ordinary Luau values.
-local function decode(input: string): unknown
+local function decode(input: string): Json.Value
 	return plain(Json.deserialize(input))
 end
 
@@ -77,7 +78,7 @@ local function record(input: unknown): { [string]: unknown }
 		error("Expected a data object", 0)
 	end
 	local result: { [string]: unknown } = {}
-	for key, item in input :: { [unknown]: unknown } do
+	for key, item in input do
 		if type(key) ~= "string" then
 			error("Expected string object keys", 0)
 		end
