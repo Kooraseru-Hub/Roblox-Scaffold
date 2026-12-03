@@ -1,45 +1,14 @@
 -- dependencies/packages/core/dataFormats/github.luau
 --!strict
 
-local Json = require("@formats/json")
-local Net = require("@lute/net/client")
-local Process = require("@lute/process")
+const Json = require("@formats/json")
+const Net = require("@lute/net/client")
+const Process = require("@lute/process")
 
 local Publication = {}
 
---- Percent-encode a GitHub REST path segment.
-function Publication.Encode(value: string): string
-	return (
-		value:gsub("([^%w%-_%.~])", function(character: string): string
-			return string.format("%%%02X", string.byte(character))
-		end)
-	)
-end
-
---- Normalize a decoded response to its named fields.
-function Publication.Record(value: unknown): { [string]: unknown }
-	if type(value) ~= "table" then
-		error("Expected a publication data object", 0)
-	end
-	local result: { [string]: unknown } = {}
-	for key, item in value do
-		if type(key) == "string" then
-			result[key] = item
-		end
-	end
-	return result
-end
-
---- Require a nonempty string from a GitHub response.
-function Publication.Text(value: unknown): string
-	if type(value) ~= "string" or value == "" then
-		error("Expected a nonempty publication string", 0)
-	end
-	return value
-end
-
 --- Send an authenticated GitHub REST request with the job-scoped token.
-local function response(method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE", path: string, body: unknown?)
+local function response(method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE", path: string, body: Json.Value)
 	local token = Process.env.GH_TOKEN
 	if not token or token == "" then
 		error("Publication requires the run-provided GITHUB_TOKEN with the declared write permissions", 0)
@@ -68,12 +37,43 @@ local function responseMessage(body: string): string
 	return safe:sub(1, 240)
 end
 
+--- Percent-encode a GitHub REST path segment.
+function Publication.Encode(value: string): string
+	return (
+		value:gsub("([^%w%-_%.~])", function(character: string): string
+			return string.format("%%%02X", string.byte(character))
+		end)
+	)
+end
+
+--- Normalize a decoded response to its named fields.
+function Publication.Record(value: Json.Value): Json.Object
+	if type(value) ~= "table" then
+		error("Expected a publication data object", 0)
+	end
+	local result: Json.Object = {}
+	for key, item in value do
+		if type(key) == "string" then
+			result[key] = item
+		end
+	end
+	return result
+end
+
+--- Require a nonempty string from a GitHub response.
+function Publication.Text(value: Json.Value): string
+	if type(value) ~= "string" or value == "" then
+		error("Expected a nonempty publication string", 0)
+	end
+	return value
+end
+
 --- Return the HTTP status and decoded response object, retaining API errors.
 function Publication.Request(
 	method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE",
 	path: string,
-	body: unknown?
-): (number, { [string]: unknown })
+	body: Json.Value
+): (number, Json.Object)
 	local result = response(method, path, body)
 	if result.body == "" then
 		return result.status, {}
@@ -93,14 +93,14 @@ function Publication.Request(
 end
 
 --- Read a GitHub list and reject invalid HTTP statuses or response shapes.
-function Publication.List(path: string): { unknown }
+function Publication.List(path: string): Json.Array
 	local result = response("GET", path, nil)
 	Publication.RequireSuccess(result.status, "Read GitHub list", { message = responseMessage(result.body) })
-	local value: unknown = Json.decode(result.body)
+	const value = Json.decode(result.body)
 	if type(value) ~= "table" then
 		error("Expected a GitHub asset list", 0)
 	end
-	local items: { unknown } = {}
+	local items: Json.Array = {}
 	for _, item in value do
 		table.insert(items, item)
 	end
@@ -108,7 +108,7 @@ function Publication.List(path: string): { unknown }
 end
 
 --- Reject non-success HTTP statuses with bounded API context.
-function Publication.RequireSuccess(status: number, operation: string, details: { [string]: unknown }?): ()
+function Publication.RequireSuccess(status: number, operation: string, details: Json.Object?): ()
 	if status < 200 or status >= 300 then
 		local message = if details then details.message else nil
 		local suffix = if type(message) == "string" and message ~= "" then `: {message}` else ""

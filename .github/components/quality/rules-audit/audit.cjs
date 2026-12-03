@@ -19,7 +19,7 @@ function summary(findings, checked, base) {
 	return [
 		"## Rules Audit", "",
 		"Audits repository rules independently of Code Review and Preflight.",
-		"Blocking scope: " + (base ? "PR-changed files plus checker/fixture infrastructure errors" : "whole repository") + ".",
+		"Blocking scope: whole repository.",
 		"Full repository: " + count("error") + " errors, " + count("warning") + " warnings, " + count("information") + " informational.",
 		"Blocking errors: " + checked.blocking.length + ". Inline annotations: " + checked.annotations.length +
 			" (" + checked.omitted + " further scoped findings omitted).", "",

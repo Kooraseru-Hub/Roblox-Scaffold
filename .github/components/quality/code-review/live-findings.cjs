@@ -28,11 +28,32 @@ function inventory(findings){
 }
 function split(findings,files){
     const lines=new Map(files.filter(f=>typeof f.patch==="string").map(f=>[f.filename,rightLines(f.patch)]));
-    const inline=new Map(),outside=[];
+    const inline=new Map(),outside=[],fileFindings=new Map();
+    const changed=new Set(files.filter(f=>f.status!=="removed").map(f=>f.filename));
     for(const [key,item] of inventory(findings)){
         if(lines.get(item.path)?.has(item.line)){
             const {text,severity,...comment}=item;inline.set(key,comment);
+        }else if(changed.has(item.path)){
+            if(!fileFindings.has(item.path))fileFindings.set(item.path,[]);
+            fileFindings.get(item.path).push(item);
         }else outside.push(item);
+    }
+    // Group findings outside visible hunks into native file-level review threads.
+    for(const [path,items] of fileFindings){
+        let rows=[],length=0;
+        const flush=()=>{
+            if(!rows.length)return;
+            const text=rows.join("\n\n");
+            const key=createHash("sha256").update(JSON.stringify([path,"FILE",text])).digest("hex");
+            inline.set(key,{path,subject_type:"file",body:"<!-- template-review:"+key+" -->\n~~~text\n"+text+"\n~~~"});
+            rows=[];length=0;
+        };
+        for(const item of items){
+            const row="Line "+item.line+": "+item.text;
+            if(length+row.length+2>55000)flush();
+            rows.push(row);length+=row.length+2;
+        }
+        flush();
     }
     return {inline,outside};
 }

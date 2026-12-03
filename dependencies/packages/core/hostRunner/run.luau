@@ -1,29 +1,34 @@
 -- dependencies/packages/core/hostRunner/run.luau
 --!strict
 
-local Fs = require("@std/fs")
-local Process = require("@lute/process")
-local Toml = require("@formats/toml")
+const Fs = require("@std/fs")
+const Process = require("@lute/process")
+const Toml = require("@formats/toml")
+const Json = require("@formats/json")
 
-local selector = Process.args[2]
-local selected = if selector == "--" then Process.args[3] else selector
+const selector = Process.args[2]
+const selected = if selector == "--" then Process.args[3] else selector
 if not selected or not selected:match("^[%w_-]+$") then
 	error("usage: lute run dependencies/packages/core/hostRunner/run.luau <host-name>", 0)
 end
 
-local contractPath = `source/hosts/{selected}/host.toml`
+const contractPath = `source/hosts/{selected}/host.toml`
 if not Fs.exists(contractPath) or Fs.metadata(contractPath).type ~= "file" then
 	error(`unknown host {selected}; no contract at {contractPath}`, 0)
 end
-local decodedContract = Toml.decode(Fs.readFileToString(contractPath))
-if type(decodedContract) ~= "table" then
-	error(`invalid host contract: {contractPath}`, 0)
-end
-local contract = decodedContract :: { [string]: unknown }
+const contract = Json.record(Toml.decode(Fs.readFileToString(contractPath)))
 if type(contract.artifacts) ~= "table" then
 	error(`invalid host contract: {contractPath}`, 0)
 end
-local artifacts = contract.artifacts :: { string }
+
+const artifacts: { string } = {}
+for _, artifact in contract.artifacts do
+	if type(artifact) ~= "string" then
+		error(`invalid artifact in host contract: {contractPath}`, 0)
+	end
+	table.insert(artifacts, artifact)
+end
+
 if #artifacts == 0 then
 	error(`host contract has no artifacts: {contractPath}`, 0)
 end
@@ -37,7 +42,7 @@ for _, artifact in artifacts do
 	end
 end
 
-local executable = contract.run
+const executable = contract.run
 
 if executable == nil then
 	print(`Host {selected} produced {#artifacts} artifact(s); no run artifact is declared`)
@@ -51,11 +56,11 @@ if type(executable) ~= "string" or not table.find(artifacts, executable) then
 	error(`host run artifact is not declared by {contractPath}`, 0)
 end
 
-local options: Process.ProcessRunOptions = {
+const options: Process.ProcessRunOptions = {
 	cwd = Process.cwd(),
 	stdio = "inherit",
 }
-local result = Process.run({ executable }, options)
+const result = Process.run({ executable }, options)
 if not result.ok then
 	Process.exit(result.exitcode)
 end

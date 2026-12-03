@@ -1,7 +1,7 @@
 -- dependencies/packages/checks/ruleLinter/phaseLayout.luau
 --!strict
 
-local Syntax = require("@std/syntax")
+const Syntax = require("@std/syntax")
 
 --- Determine whether the statement spans at least five source lines.
 local function spansFiveLines(statement: Syntax.CstStat): boolean

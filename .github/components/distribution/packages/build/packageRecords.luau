@@ -1,14 +1,12 @@
 -- .github/components/distribution/packages/build/packageRecords.luau
 --!strict
 
-local Fs = require("@std/fs")
-local Toml = require("@formats/toml")
-local Process = require("@lute/process")
-local Glob = require("@formats/glob")
-local ConflictPolicy = require("../../releases/build/conflictPolicy")
-
-local ROOT = "config/publishing/packages"
-local RECORD_ROOT = "config/publishing/packages"
+const Fs = require("@std/fs")
+const Toml = require("@formats/toml")
+const Json = require("@formats/json")
+const Process = require("@lute/process")
+const Glob = require("@formats/glob")
+const ConflictPolicy = require("../../releases/build/conflictPolicy")
 
 local PackageRecords = {}
 
@@ -22,12 +20,15 @@ export type Entry = {
 }
 export type Records = { entries: { Entry }, onExisting: ConflictPolicy.Policy }
 
+const ROOT = "config/publishing/packages"
+const RECORD_ROOT = "config/publishing/packages"
+
 --- Require a configuration table containing named fields.
-local function record(value: unknown, label: string): { [string]: unknown }
+local function record(value: Json.Value, label: string): Json.Object
 	if type(value) ~= "table" then
 		error(`{label}: expected a table`, 0)
 	end
-	local result: { [string]: unknown } = {}
+	local result: Json.Object = {}
 	for key, item in value do
 		if type(key) ~= "string" then
 			error(`{label}: expected named fields`, 0)
@@ -38,7 +39,7 @@ local function record(value: unknown, label: string): { [string]: unknown }
 end
 
 --- Validate optional nonempty metadata without accepting control characters.
-local function optionalText(value: unknown, label: string): string?
+local function optionalText(value: Json.Value, label: string): string?
 	if value == nil then
 		return nil
 	end
@@ -67,12 +68,14 @@ function PackageRecords.Read(): Records
 	local root = record(Toml.decode(Fs.readFileToString(`{ROOT}/settings.toml`)), ROOT)
 	local settings = record(root.packages, "packages")
 
+	-- Reject unrecognized shared settings before interpreting the conflict policy.
 	for field in settings do
 		if field ~= "on_existing" then
 			error(`{ROOT}/settings.toml: unknown shared setting {field}`, 0)
 		end
 	end
 
+	-- Resolve the shared conflict policy before discovering individual packages.
 	local policy = ConflictPolicy.Parse(settings.on_existing, `{ROOT}/settings.toml`)
 	if not Fs.exists(RECORD_ROOT) then
 		return { entries = {}, onExisting = policy }
@@ -85,15 +88,18 @@ function PackageRecords.Read(): Records
 		error("Unable to inspect package record file types", 0)
 	end
 
+	-- Reject repository entries that can point outside the tracked package tree.
 	for line in tracked.stdout:gmatch("[^\r\n]+") do
 		if line:match("^120000%s") or line:match("^160000%s") then
 			error("Package records cannot contain tracked symlinks or gitlinks", 0)
 		end
 	end
 
+	-- Track unique package identities while validating each record.
 	local identities: { [string]: boolean } = {}
 	local entries: { Entry } = {}
 
+	-- Discover package directories only; shared policy files are not individual packages.
 	for _, directory in Glob.Find(`{RECORD_ROOT}/*`) do
 		-- Root policy and documentation are not package records; only directories are discovered.
 		if not (Fs.exists(directory) and Fs.type(directory) == "dir") then

@@ -1,9 +1,9 @@
 -- dependencies/packages/checks/ruleLinter/comments.luau
 --!strict
 
-local Parser = require("@std/syntax/parser")
-local Syntax = require("@std/syntax")
-local Visitor = require("@std/syntax/visitor")
+const Parser = require("@std/syntax/parser")
+const Syntax = require("@std/syntax")
+const Visitor = require("@std/syntax/visitor")
 
 type CommentCallback = (string, Syntax.Span, boolean) -> ()
 

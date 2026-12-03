@@ -1,19 +1,15 @@
 -- .github/components/distribution/releases/build/releaseBuilder.luau
 --!strict
 
-local Fs = require("@std/fs")
-local Process = require("@lute/process")
-local Json = require("@formats/json")
-local Glob = require("@formats/glob")
-local ConflictPolicy = require("./conflictPolicy")
-local ReleaseAssets = require("./releaseAssets")
-
-local CONFIG_PATH = Process.env.RELEASE_SETTINGS or "config/publishing/releases/settings.json"
-local RECORD_ROOT = Process.env.RELEASE_RECORDS or "releases"
-local OUTPUT_ROOT = "build/github/releases"
+const Fs = require("@std/fs")
+const Process = require("@lute/process")
+const Json = require("@formats/json")
+const Glob = require("@formats/glob")
+const ConflictPolicy = require("./conflictPolicy")
+const ReleaseAssets = require("./releaseAssets")
 
 type ReleaseRecord = {
-	assetPatterns: unknown,
+	assetPatterns: Json.Value,
 	version: string,
 	tag: string,
 	type: string,
@@ -36,12 +32,16 @@ type ReleaseIndexEntry = {
 	notes: string?,
 }
 
-type ReleaseInput = { path: string, directory: string, sequence: number, value: { [string]: unknown } }
+type ReleaseInput = { path: string, directory: string, sequence: number, value: Json.Object }
 
 local ReleaseBuilder = {}
 ReleaseBuilder.__index = ReleaseBuilder
 
 export type ReleaseBuilder = setmetatable<{}, typeof(ReleaseBuilder)>
+
+const CONFIG_PATH = Process.env.RELEASE_SETTINGS or "config/publishing/releases/settings.json"
+const RECORD_ROOT = Process.env.RELEASE_RECORDS or "releases"
+const OUTPUT_ROOT = "build/github/releases"
 
 local requireCommit: (string, string) -> ()
 local safeNotesPath: (string) -> string
@@ -60,7 +60,7 @@ local function ensureDirectory(path: string): ()
 end
 
 --- Check the release version against its selected versioning format.
-local function validVersion(versionType: string, version: string, options: { [string]: unknown }): boolean
+local function validVersion(versionType: string, version: string, options: Json.Object): boolean
 	if versionType == "marketing" then
 		return version ~= "" and not version:find("[/\\\\:]", 1) and not version:find("..", 1, true)
 	elseif versionType == "sequential" then
@@ -97,9 +97,11 @@ local function validVersion(versionType: string, version: string, options: { [st
 		return false
 	end
 
+	-- Separate the version core from optional build metadata.
 	local core = version
 	local build = core:find("+", 1, true)
 
+	-- Reject build metadata unless the selected version format permits it.
 	if build then
 		if options.allow_build_metadata ~= true or build == #core then
 			return false
@@ -107,6 +109,7 @@ local function validVersion(versionType: string, version: string, options: { [st
 		core = core:sub(1, build - 1)
 	end
 
+	-- Recognize both plain releases and numbered prereleases against the selected format.
 	local major, minor, patch = core:match("^(%d+)%.(%d+)%.(%d+)$")
 	local preMajor, preMinor, prePatch, identifier, preNumber = core:match("^(%d+)%.(%d+)%.(%d+)%-([%w%-]+)%.(%d+)$")
 	if not (major and minor and patch) and not (preMajor and preMinor and prePatch and identifier and preNumber) then
@@ -118,12 +121,14 @@ local function validVersion(versionType: string, version: string, options: { [st
 		then { major, minor, patch }
 		else { preMajor, preMinor, prePatch, preNumber }
 
+	-- Reject leading zeros in numeric components to keep version identity canonical.
 	for _, part in parts do
 		if part and #part > 1 and part:sub(1, 1) == "0" then
 			return false
 		end
 	end
 
+	-- Enforce the configured prerelease identifier after validating the numeric components.
 	if identifier and options.prerelease_identifier and identifier ~= options.prerelease_identifier then
 		return false
 	end
@@ -144,10 +149,7 @@ end
 --- Validate and sequence release records before any output is staged.
 local function decodeRecords(): ({ ReleaseRecord }, ConflictPolicy.Policy)
 	local configuration = Json.record(Json.decode(Fs.readFileToString(CONFIG_PATH)))
-	if type(configuration) ~= "table" or type(configuration.release) ~= "table" then
-		error(`{CONFIG_PATH}: expected a [release] table`, 0)
-	end
-	local shared = Json.record(configuration.release)
+	const shared = Json.record(configuration.release)
 	local format = shared.format
 	if type(format) ~= "string" then
 		error(`{CONFIG_PATH}: release.format must be a version format name`, 0)
@@ -163,6 +165,7 @@ local function decodeRecords(): ({ ReleaseRecord }, ConflictPolicy.Policy)
 	local sequences: { [number]: boolean } = {}
 	local entries: { ReleaseInput } = {}
 
+	-- Discover and validate release records without following symbolic links.
 	for _, directory in Glob.Find(`{RECORD_ROOT}/*`) do
 		local metadata = (if Fs.exists(directory) then Fs.type(directory) else nil)
 		if metadata == "link" then
@@ -194,10 +197,12 @@ local function decodeRecords(): ({ ReleaseRecord }, ConflictPolicy.Policy)
 		table.insert(entries, { path = path, directory = identity, sequence = sequence, value = value })
 	end
 
+	-- Process releases in declared sequence rather than filesystem order.
 	table.sort(entries, function(a: ReleaseInput, b: ReleaseInput)
 		return a.sequence < b.sequence
 	end)
 
+	-- Validate each version and its source commit in release sequence order.
 	for _, entry in entries do
 		local value = entry.value
 		local recordPath = entry.path
@@ -257,6 +262,8 @@ local function decodeRecords(): ({ ReleaseRecord }, ConflictPolicy.Policy)
 		local notes = `{entry.directory}/{value.notes}`
 		safeNotesPath(notes)
 		versions[version] = true
+		const configuredAssets = value.assets
+		const assetPatterns = if configuredAssets == nil then shared.assets else configuredAssets
 		table.insert(records, {
 			version = version,
 			tag = tag,
@@ -266,7 +273,7 @@ local function decodeRecords(): ({ ReleaseRecord }, ConflictPolicy.Policy)
 			commit = resolvedCommit,
 			previousTag = previousTag,
 			notes = notes,
-			assetPatterns = if value.assets ~= nil then value.assets else shared.assets,
+			assetPatterns = assetPatterns,
 		})
 	end
 	return records, ConflictPolicy.Parse(shared.on_existing, CONFIG_PATH)
@@ -302,16 +309,12 @@ safeNotesPath = function(notes: string): string
 	return source
 end
 
---- Construct an independent release staging operation.
-function ReleaseBuilder.new(): ReleaseBuilder
-	return setmetatable({}, ReleaseBuilder)
-end
-
 --- Stage validated release records, notes and checksummed assets into the release output.
 function ReleaseBuilder.Run(_: ReleaseBuilder): string?
 	local records, policy = decodeRecords()
 	local outputMetadata = (if Fs.exists(OUTPUT_ROOT) then Fs.type(OUTPUT_ROOT) else nil)
 
+	-- Refuse to replace an output path that could point outside staging.
 	if outputMetadata == "link" then
 		error(`refusing to replace a symlink: {OUTPUT_ROOT}`, 0)
 	elseif outputMetadata == "dir" then
@@ -320,11 +323,13 @@ function ReleaseBuilder.Run(_: ReleaseBuilder): string?
 		error(`expected a directory at {OUTPUT_ROOT}`, 0)
 	end
 
-		ensureDirectory("build")
+	-- Recreate the staging hierarchy before writing release artifacts.
+	ensureDirectory("build")
 	ensureDirectory("build/github")
 	ensureDirectory(OUTPUT_ROOT)
 
 	local index: { ReleaseIndexEntry } = {}
+	-- Stage each validated release in its own version directory.
 	for _, release in records do
 		local releaseDirectory = `{OUTPUT_ROOT}/{release.version}`
 		ensureDirectory(releaseDirectory)
@@ -355,11 +360,18 @@ function ReleaseBuilder.Run(_: ReleaseBuilder): string?
 		table.insert(index, entry)
 	end
 
+	-- Serialize the release index only after all assets and notes have been staged.
 	local serialized = Json.encode({ onExisting = policy, releases = index })
 	serialized = serialized:gsub('"assets":{}', '"assets":[]'):gsub('"releases":{}', '"releases":[]')
 	Fs.writeStringToFile(`{OUTPUT_ROOT}/index.json`, serialized)
 	print(`Staged {#records} release records into {OUTPUT_ROOT}`)
 	return nil
 end
+
+--- Construct an independent release staging operation.
+function ReleaseBuilder.new(): ReleaseBuilder
+	return setmetatable({}, ReleaseBuilder)
+end
+
 
 return ReleaseBuilder

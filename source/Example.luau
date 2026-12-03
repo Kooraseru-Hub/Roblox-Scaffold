@@ -2,8 +2,8 @@
 --!strict
 
 --- Returns the starter module value.
-local function Example(): string
+local function example(): string
 	return "Example"
 end
 
-return Example
+return example

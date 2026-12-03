@@ -1,16 +1,16 @@
 -- .github/components/work/milestones/milestoneSync.luau
 --!strict
 
-local Net = require("@lute/net/client")
-local Json = require("@formats/json")
-local Publication = require("@formats/github")
-local Catalog = require("./milestoneCatalog")
+const Net = require("@lute/net/client")
+const Json = require("@formats/json")
+const Publication = require("@formats/github")
+const Catalog = require("./milestoneCatalog")
 
 local MilestoneSync = {}
 export type Receipt = { version: string, id: number, state: string }
 
 --- Send an authenticated milestone API request and reject non-success statuses.
-local function request(token: string, method: string, path: string, body: unknown?): (number, unknown)
+local function request(token: string, method: string, path: string, body: { [string]: string }?): (number, Json.Value)
 	local response = Net.request(`https://api.github.com/{path}`, {
 		method = method,
 		headers = {
@@ -32,8 +32,8 @@ local function request(token: string, method: string, path: string, body: unknow
 end
 
 --- Convert a milestone record into its desired GitHub fields.
-local function body(milestone: Catalog.Milestone): { [string]: unknown }
-	local result: { [string]: unknown } = {
+local function body(milestone: Catalog.Milestone): { [string]: string }
+	local result: { [string]: string } = {
 		title = milestone.version,
 		state = if milestone.status == "released" then "closed" else "open",
 	}
@@ -53,9 +53,10 @@ function MilestoneSync.Sync(
 	milestones: { Catalog.Milestone }
 ): ({ Receipt }, boolean)
 	local prefix = `repos/{repository}/milestones`
-	local existing: { { [string]: unknown } } = {}
+	local existing: { Json.Object } = {}
 	local page = 1
 
+	-- Collect every page before reconciling milestones by title.
 	while true do
 		local _, records = request(token, "GET", `{prefix}?state=all&per_page=100&page={page}`)
 		if type(records) ~= "table" then
@@ -70,8 +71,10 @@ function MilestoneSync.Sync(
 		page += 1
 	end
 
-	local byTitle: { [string]: { [string]: unknown } } = {}
+	-- Index existing milestones by exact title and reject ambiguity.
+	local byTitle: { [string]: Json.Object } = {}
 
+	-- Reject duplicate remote titles before selecting records to update.
 	for _, entry in existing do
 		local title = Publication.Text(entry.title)
 		if byTitle[title] then
@@ -80,20 +83,23 @@ function MilestoneSync.Sync(
 		byTitle[title] = entry
 	end
 
+	-- Reconcile desired milestones and collect receipts without removing undeclared history.
 	local receipts: { Receipt } = {}
 	local changed = false
 
+	-- Apply each desired milestone and retain receipts for the resulting remote state.
 	for _, milestone in milestones do
 		local desired = body(milestone)
 		local current = byTitle[milestone.version]
 		local id: number
-		local state = desired.state :: string
+		const state = desired.state
 
 		if current then
-			id = current.number :: number
-			if type(id) ~= "number" then
+			const remoteId = current.number
+			if type(remoteId) ~= "number" then
 				error(`Milestone {milestone.version} has an invalid remote ID`, 0)
 			end
+			id = remoteId
 			local unchanged = current.title == desired.title and current.state == desired.state
 			if desired.description ~= nil and current.description ~= desired.description then
 				unchanged = false
@@ -113,10 +119,11 @@ function MilestoneSync.Sync(
 			end
 			local _, created = request(token, "POST", prefix, desired)
 			local data = Publication.Record(created)
-			id = data.number :: number
-			if type(id) ~= "number" then
+			const createdId = data.number
+			if type(createdId) ~= "number" then
 				error(`Milestones API did not return an ID for {milestone.version}`, 0)
 			end
+			id = createdId
 			changed = true
 			print(`Created milestone {milestone.version} ({state})`)
 		end

@@ -1,6 +1,12 @@
 name: Benchmark
 on:
   workflow_call:
+    inputs:
+      confirm_private_destination:
+        description: Use the dedicated private benchmark experience configured in this repository
+        type: boolean
+        required: false
+        default: false
     secrets:
       ROBLOX_API_KEY:
         required: false
@@ -8,13 +14,7 @@ on:
         required: false
       RCLONE_CLIENT_SECRET:
         required: false
-  workflow_dispatch:
-    inputs:
-      confirm_private_destination:
-        description: Use the dedicated private benchmark experience configured in this repository
-        type: boolean
-        required: true
-        default: false
+
 permissions:
   contents: read
 concurrency:

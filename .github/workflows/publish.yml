@@ -1,12 +1,11 @@
 name: Publish
 run-name: "Publish - ${{ inputs.target }}"
 on:
-  workflow_dispatch:
+  workflow_call:
     inputs:
       target:
         description: Publication target (rehearse makes no external changes)
-        type: choice
-        options: [rehearse, releases, branches, pages, storage, roblox, devforum]
+        type: string
         default: rehearse
       revision:
         description: Exact current source commit SHA (required for every live target)
@@ -28,6 +27,15 @@ on:
         description: Approved existing post digest from a DevForum rehearsal
         type: string
         default: ''
+    secrets:
+      RCLONE_OAUTH:
+        required: false
+      RCLONE_CLIENT_SECRET:
+        required: false
+      ROBLOX_API_KEY:
+        required: false
+      DEVFORUM_USER_API_KEY:
+        required: false
 permissions:
   contents: read
 concurrency:

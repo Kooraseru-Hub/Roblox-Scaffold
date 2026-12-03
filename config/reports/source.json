@@ -1,6 +1,6 @@
 {
   "title": "Action summary",
-  "subtitle": "Source validation",
+  "subtitle": "Accepted source publication",
   "quality": true,
   "jobs": {
     "validate": {
@@ -15,16 +15,23 @@
       "label": "ci required",
       "jobName": "CI Required"
     },
-    "shared-app": {
-      "label": "Shared credentials",
-      "jobName": "verify shared credentials"
+    "publish": {
+      "label": "Publish accepted source",
+      "jobName": "Publish accepted source"
     },
     "benchmark": {
       "label": "Benchmark",
       "jobName": "Benchmark"
+    },
+    "shared-app": {
+      "label": "Shared credentials",
+      "jobName": "verify shared credentials"
     }
   },
   "repairs": {
+    "Benchmark": {
+      "failure": "Inspect benchmark setup, private Roblox destination, and storage logs."
+    },
     "Build": {
       "failure": "Inspect the failing build or validation step, correct the source, and rerun CI."
     },
@@ -33,12 +40,6 @@
     },
     "Validate": {
       "failure": "Inspect configuration and review failures."
-    },
-    "Benchmark": {
-      "failure": "Inspect benchmark setup, private Roblox destination, and persistent storage logs."
-    },
-    "publish accepted source review": {
-      "failure": "Inspect the accepted-source rule audit and repository App commit-comment permission; rerun the job after correcting the problem."
     }
   }
 }

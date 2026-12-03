@@ -1,7 +1,6 @@
 "use strict";
 
 const { execFileSync } = require("node:child_process");
-const { createHash } = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 const Live = require("./live-findings.cjs");
@@ -40,9 +39,9 @@ function signature(file, line, body) {
   return JSON.stringify([file, line, body.replace(/^<!-- template-review:[a-f0-9]{64} -->\n/, "")]);
 }
 
-function reconcile(desired, threads, complete, files, appSlug = "") {
+function reconcile(desired, threads, complete, files, appSlug = "", sha = null) {
   const remaining = new Map(desired);
-  const wanted = new Map([...desired].map(([key, item]) => [signature(item.path, item.line, item.body), key]));
+  const wanted = new Map([...desired].map(([key, item]) => [signature(item.path, item.line ?? null, item.body), key]));
   const covered = new Set();
   const remove = [];
 
@@ -54,9 +53,16 @@ function reconcile(desired, threads, complete, files, appSlug = "") {
   for (const thread of ordered) {
     if (!owned(thread, appSlug)) continue;
     const root = thread.comments.nodes[0];
-    const key = !thread.isOutdated && Number.isInteger(thread.line) && thread.diffSide === "RIGHT"
-      ? wanted.get(signature(thread.path, thread.line, root.body)) : undefined;
-    if (key && !covered.has(key) && (!thread.isResolved || thread.comments.totalCount>1)) {
+    // A new commit invalidates bot-only diagnostics, even if their text and line match.
+    // Same-revision reruns remain idempotent; human replies are never deleted.
+    if (sha && root.originalCommit?.oid !== sha) {
+      if (complete && thread.comments.totalCount === 1) remove.push(thread.id);
+      continue;
+    }
+    const fileLevel = thread.subjectType === "FILE";
+    const key = !thread.isOutdated && (fileLevel || (Number.isInteger(thread.line) && thread.diffSide === "RIGHT"))
+      ? wanted.get(signature(thread.path, fileLevel ? null : thread.line, root.body)) : undefined;
+    if (key && !covered.has(key) && !thread.isResolved) {
       covered.add(key);
       remaining.delete(key);
       continue;
@@ -79,8 +85,8 @@ function reviewThreads(repository, pr) {
     repository(owner:$owner,name:$name) { pullRequest(number:$number) {
       reviewThreads(first:100,after:$cursor) {
         pageInfo { hasNextPage endCursor }
-        nodes { id isResolved isOutdated path line diffSide
-          comments(first:1) { totalCount nodes { databaseId body author { __typename login } } } }
+        nodes { id isResolved isOutdated path line diffSide subjectType
+          comments(first:1) { totalCount nodes { databaseId body originalCommit { oid } author { __typename login } } } }
       }
     } }
   }`;
@@ -151,8 +157,8 @@ function main(env = process.env) {
     }
   }
   // An empty, complete report is meaningful: all previous findings may be fixed.
-  // Incomplete reports may add findings but cannot clear previous findings.
-  if (!findings.length && completeReports !== reportNames.length) return;
+  // Missing or incomplete reports must not silently succeed or clear findings.
+  if (completeReports !== reportNames.length) throw Error("Incomplete diagnostic reports");
   const files = api(endpoint + "/files?per_page=100", true);
   const pull = api(endpoint);
   if (pull.state !== "open" || pull.head.sha !== sha) return;
@@ -160,11 +166,11 @@ function main(env = process.env) {
   const {inline:desired,outside}=Live.split(findings,files);
   const appSlug = env.REVIEW_APP_SLUG || "";
   if (!/^[a-z0-9][a-z0-9-]*$/i.test(appSlug)) throw new Error("Missing authenticated review App identity");
-  const plan = reconcile(desired, reviewThreads(repository, pr), complete, files, appSlug);
+  const plan = reconcile(desired, reviewThreads(repository, pr), complete, files, appSlug, sha);
   console.log("Review reconciliation: "+desired.size+" inline findings, "+outside.length+" outside diff, "+plan.remove.length+" stale bot-only threads; complete: "+complete);
-  // Publish the replacement inventory before deleting old diagnostics. Never clear
-  // anything based on a partial/failed scan. Human discussions are not deleted.
-  if(complete)syncPages(repository,pr,Live.pages(outside,repository,sha),appSlug,isCurrent,env);
+  // Do not publish partial file inventories or retire existing findings.
+  // On a complete scan remove superseded bot-only threads before publishing replacements.
+  if(!complete)throw Error("Incomplete diagnostic or PR file inventory");
   for(const id of plan.remove){
     if(!isCurrent())return;
     const current=graphql(`query($id:ID!) { node(id:$id) {
@@ -176,7 +182,9 @@ function main(env = process.env) {
     if(!isCurrent())return;
     deleteComment("repos/"+repository+"/pulls/comments",root.databaseId,legacy?env.GH_READ_TOKEN:env.GH_TOKEN);
   }
-  submitReviews(plan.comments, isCurrent, comments => {
+  const lineComments = plan.comments.filter(item => item.subject_type !== "file");
+  const fileComments = plan.comments.filter(item => item.subject_type === "file");
+  submitReviews(lineComments, isCurrent, comments => {
     gh(["api", "--method", "POST", endpoint + "/reviews", "--input", "-"], JSON.stringify({
       commit_id: sha,
       event: "COMMENT",
@@ -184,6 +192,14 @@ function main(env = process.env) {
       comments,
     }));
   });
+  for(const comment of fileComments){
+    if(!isCurrent())return;
+    gh(["api","--method","POST",endpoint+"/comments","--input","-"],JSON.stringify({...comment,commit_id:sha}));
+  }
+  // Unchanged files remain in the CI reports and quality gate. Retire only
+  // legacy marked conversation pages after successful native publication.
+  syncPages(repository,pr,[],appSlug,isCurrent,env);
+
 }
 
 function submitReviews(comments, isCurrent, submit) {

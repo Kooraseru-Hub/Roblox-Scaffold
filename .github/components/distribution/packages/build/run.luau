@@ -1,5 +1,5 @@
 -- .github/components/distribution/packages/build/run.luau
 --!strict
 
-local PackageBuilder = require("./packageBuilder")
+const PackageBuilder = require("./packageBuilder")
 PackageBuilder.new():Run()

@@ -68,7 +68,8 @@ function changedFiles(base, workspace = root) {
 function review(findings, changed) {
 	const all = findings.filter(item => !item.fixture);
 	const isChanged = item => item.infrastructure || changed === null || changed.has(item.file);
-	const blocking = all.filter(item => item.severity === "error" && isChanged(item));
+	// The PR and accepted-source gates must validate the same complete source tree.
+	const blocking = all.filter(item => item.severity === "error");
 	const scoped = all.filter(isChanged).sort((a, b) =>
 		Number(b.severity === "error") - Number(a.severity === "error") || a.file.localeCompare(b.file) ||
 		a.line - b.line || a.column - b.column);
@@ -123,7 +124,7 @@ function summary(findings, checked, base) {
 	return [
 		"## Code review", "",
 		"Checked TypeScript and Luau without VS Code. Repository Rules have a separate audit.",
-		"Scope for blocking findings: " + (base ? "changed files in this PR" : "whole repository"),
+		"Scope for blocking findings: whole repository",
 		"Full repository: " + count("error") + " errors, " + count("warning") + " warnings, " + count("information") + " informational.",
 		"Blocking errors: " + checked.blocking.length + ". Inline annotations: " + checked.annotations.length +
 			" (" + checked.omitted + " further scoped findings omitted from annotations).",

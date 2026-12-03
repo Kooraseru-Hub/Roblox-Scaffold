@@ -1,11 +1,10 @@
 name: Maintenance
 on:
-  workflow_dispatch:
+  workflow_call:
     inputs:
       target:
-        type: choice
+        type: string
         description: Repository maintenance (rehearse never writes)
-        options: [rehearse, labels, milestones]
         default: rehearse
       revision:
         description: Exact current source commit SHA for live maintenance

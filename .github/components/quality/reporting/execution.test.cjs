@@ -21,3 +21,15 @@ test("skipped-only and cancelled runs never advertise a passing status",()=>{
   assert.doesNotMatch(report,/alt="status: passed"/);
  }
 });
+
+test("quality report lists each finding on a separate line",()=>{
+ const findings=Array.from({length:11},(_,i)=>({file:"rules/example.luau",line:i+1,severity:"information",message:"Explain this phase."}));
+ const report=render({title:"Action summary",quality:true},style,template,{
+  repository:"owner/project",runId:1,sha:"a".repeat(40),needs:{},
+  quality:{"rules-audit-findings":{version:1,diagnostics:[...findings,{...findings[0],line:99,fixture:true}]}},
+ });
+ assert.match(report,/> \[!NOTE\]\n> \*\*Rules audit\*\*\n>\n> - rules\/example\.luau:1 Explain this phase\.\n> - rules\/example\.luau:2 Explain this phase\./);
+ assert.equal((report.match(/^> - rules\/example\.luau:/gm)||[]).length,10);
+ assert.match(report,/> - rules\/example\.luau:10 Explain this phase\.\n>\n> See artifacts for remaining findings\./);
+ assert.doesNotMatch(report,/example\.luau:(11|99) /);
+});

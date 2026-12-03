@@ -27,9 +27,10 @@ test("rule findings preserve severity and exclude expected fixture diagnostics",
 	assert.match(summary(found, result, "source"), /Repository Rules have a separate audit/);
 });
 
-test("pre-existing errors are in the full report but do not block unrelated PRs", () => {
+test("whole-tree errors block PRs even outside the changed-file annotation scope", () => {
 	const found = [{ file: "ci/old.luau", line: 1, column: 1, severity: "error", source: "Lute", message: "existing" }];
-	assert.equal(review(found, new Set(["ci/new.luau"])).blocking.length, 0);
+	assert.equal(review(found, new Set(["ci/new.luau"])).blocking.length, 1);
+	assert.equal(review(found, new Set(["ci/new.luau"])).annotations.length, 0);
 	assert.equal(review(found, null).blocking.length, 1);
 	assert.equal(review([{ ...found[0], infrastructure: true }], new Set()).blocking.length, 1);
 });
@@ -43,6 +44,6 @@ test("completed diagnostic failures defer the gate while infrastructure failures
 	const finding = { file: "source/init.luau", line: 1, severity: "error", source: "Lute", message: "type error" };
 	assert.equal(validationExitCode(review([finding], null)), 79);
 	assert.equal(validationExitCode(review([{ ...finding, severity: "warning" }], null)), 0);
-	assert.equal(validationExitCode(review([finding], new Set())), 0);
+	assert.equal(validationExitCode(review([finding], new Set())), 79);
 	assert.equal(validationExitCode(review([{ ...finding, infrastructure: true }], null)), 1);
 });

@@ -1,7 +1,7 @@
 -- dependencies/packages/checks/ruleLinter/rule.luau
 --!strict
 
-local Diagnostic = require("@ruleLinter/diagnostic")
+const Diagnostic = require("@ruleLinter/diagnostic")
 
 export type Context = {
 	path: string,
