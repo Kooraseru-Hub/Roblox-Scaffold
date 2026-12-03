@@ -38,7 +38,7 @@ function diagnosticOutput(output, workspace = root) {
 		}
 		const match = line.match(/^(.*?):(\d+):(\d+): (error|warning|information|info): \[([^\]]+)\] (.*)$/);
 		if (!match) continue;
-		const file = workspacePath(match[1], workspace);
+		const file = workspacePath(match[1].replace(/ \[[^\]]+\]$/, ""), workspace);
 		found.push({
 			file: file || ".github/components/quality/code-review/review.cjs", line: file ? Number(match[2]) : 1,
 			column: file ? Number(match[3]) : 1, severity: match[4] === "info" ? "information" : match[4],

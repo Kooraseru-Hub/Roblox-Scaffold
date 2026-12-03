@@ -4,41 +4,20 @@ const { execFileSync } = require("node:child_process");
 const { createHash } = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
-const { addedLines } = require("./diff.cjs");
+const Live = require("./live-findings.cjs");
+const { retryRead } = require("../workflows/retry-read.cjs");
 
 const commentsPerReview = 50;
 const reportNames = ["rules-audit-findings", "code-review-findings"];
 
-function commentsFor(findings, files) {
-  const lines = new Map(files.filter(file => typeof file.patch === "string")
-    .map(file => [file.filename, addedLines(file.patch)]));
-  const comments = new Map();
-  const severity = { error: 0, warning: 1, information: 2 };
-  const eligible = findings.filter(item => item && typeof item.source === "string" &&
-    typeof item.message === "string" && Object.hasOwn(severity, item.severity) &&
-    !item.fixture && !item.infrastructure && lines.get(item.file)?.has(item.line));
-  eligible.sort((a, b) => severity[a.severity] - severity[b.severity] ||
-    a.file.localeCompare(b.file) || a.line - b.line);
-  for (const item of eligible) {
-    const text = (item.source + " [" + item.severity + "]\n" + item.message)
-      .replace(/[\x00-\x1f\x7f`~]/g, char => char === "\n" ? "\n" : " ").slice(0, 2000);
-    const key = createHash("sha256").update(JSON.stringify([item.file, item.line, text])).digest("hex");
-    comments.set(key, {
-      path: item.file,
-      line: item.line,
-      side: "RIGHT",
-      body: "<!-- template-review:" + key + " -->\n~~~text\n" + text + "\n~~~",
-    });
-  }
-  return comments;
-}
+function commentsFor(findings, files) { return Live.split(findings,files).inline; }
 
 function gh(args, input, token) {
   return execFileSync("gh", args, { input, encoding: "utf8", timeout: 45000, maxBuffer: 24 * 1024 * 1024, env: token ? {...process.env, GH_TOKEN:token} : process.env });
 }
 
 function api(endpoint, paginated = false, token) {
-  const data = JSON.parse(gh(["api", endpoint, ...(paginated ? ["--paginate", "--slurp"] : [])],undefined,token));
+  const data = JSON.parse(retryRead(()=>gh(["api", "--method", "GET", endpoint, ...(paginated ? ["--paginate", "--slurp"] : [])],undefined,token)));
   return paginated ? data.flat() : data;
 }
 
@@ -65,8 +44,8 @@ function reconcile(desired, threads, complete, files, appSlug = "") {
   const remaining = new Map(desired);
   const wanted = new Map([...desired].map(([key, item]) => [signature(item.path, item.line, item.body), key]));
   const covered = new Set();
-  const resolve = [];
-  const unavailable = new Set(files.filter(file => typeof file.patch !== "string").map(file => file.filename));
+  const remove = [];
+  
 
   // Prefer existing human discussions, then unresolved bot-only threads.
   const ordered = [...threads].sort((a, b) =>
@@ -77,19 +56,19 @@ function reconcile(desired, threads, complete, files, appSlug = "") {
     const root = thread.comments.nodes[0];
     const key = !thread.isOutdated && Number.isInteger(thread.line) && thread.diffSide === "RIGHT"
       ? wanted.get(signature(thread.path, thread.line, root.body)) : undefined;
-    if (key && !covered.has(key)) {
+    if (key && !covered.has(key) && (!thread.isResolved || thread.comments.totalCount>1)) {
       covered.add(key);
       remaining.delete(key);
       continue;
     }
-    if (complete && !thread.isResolved && thread.comments.totalCount === 1 &&
-        (thread.isOutdated || !unavailable.has(thread.path))) resolve.push(thread.id);
+    if (complete && thread.comments.totalCount === 1) remove.push(thread.id);
   }
-  return { comments: [...remaining.values()], resolve };
+  return { comments: [...remaining.values()], remove };
 }
 
 function graphql(query, variables) {
-  const result = JSON.parse(gh(["api", "graphql", "--input", "-"], JSON.stringify({ query, variables })));
+  const operation=()=>gh(["api", "graphql", "--input", "-"], JSON.stringify({ query, variables }));
+  const result=JSON.parse(/^query\b/.test(query.trim())?retryRead(operation):operation());
   if (result.errors?.length || !result.data) throw new Error("Review thread GraphQL request failed");
   return result.data;
 }
@@ -101,7 +80,7 @@ function reviewThreads(repository, pr) {
       reviewThreads(first:100,after:$cursor) {
         pageInfo { hasNextPage endCursor }
         nodes { id isResolved isOutdated path line diffSide
-          comments(first:1) { totalCount nodes { body author { __typename login } } } }
+          comments(first:1) { totalCount nodes { databaseId body author { __typename login } } } }
       }
     } }
   }`;
@@ -118,19 +97,25 @@ function reviewThreads(repository, pr) {
   throw new Error("Review thread pagination exceeded limit");
 }
 
-function resolveThread(id, mutate = graphql) {
-  try {
-    const result = mutate("mutation($id:ID!) { resolveReviewThread(input:{threadId:$id}) { thread { id isResolved } } }", { id });
-    if (result.resolveReviewThread?.thread?.id !== id || result.resolveReviewThread.thread.isResolved !== true)
-      throw new Error("GitHub did not confirm review thread resolution");
-    return true;
-  } catch (error) {
-    // GitHub may require contents:write even for the bot's own threads.
-    // Do not expand repository access just to reconcile an obsolete comment.
-    const details = String(error.stderr || "") + " " + String(error.message || "");
-    if (!/Resource not accessible by integration/i.test(details)) throw error;
-    console.log("Review thread resolution unavailable to the job token; obsolete thread remains for manual resolution.");
-    return false;
+function deleteComment(endpoint,id,token,request=gh){
+  if(!Number.isSafeInteger(id)||id<1)throw Error("Invalid review comment identity");
+  // DELETE is sent once. A lost response is reconciled against fresh inventory on the next run.
+  request(["api","--method","DELETE",endpoint+"/"+id],undefined,token);
+}
+function syncPages(repository,pr,desired,slug,isCurrent,env){
+  const endpoint="repos/"+repository+"/issues/"+pr+"/comments";
+  const comments=api(endpoint+"?per_page=100",true);
+  const plan=Live.pagePlan(desired,comments,slug);
+  for(const item of plan.write){
+    if(!isCurrent())return;
+    gh(["api","--method",item.id?"PATCH":"POST",item.id?"repos/"+repository+"/issues/comments/"+item.id:endpoint,"--input","-"],JSON.stringify({body:item.body}));
+  }
+  for(const id of plan.remove){
+    if(!isCurrent())return;
+    const current=api("repos/"+repository+"/issues/comments/"+id);
+    if(Live.pageSlot(current,slug)===null)continue;
+    if(!isCurrent())return;
+    deleteComment("repos/"+repository+"/issues/comments",id,env.GH_TOKEN);
   }
 }
 
@@ -172,34 +157,25 @@ function main(env = process.env) {
   const pull = api(endpoint);
   if (pull.state !== "open" || pull.head.sha !== sha) return;
   const complete = completeReports === reportNames.length && files.length === pull.changed_files;
-  const desired = commentsFor(findings, files);
+  const {inline:desired,outside}=Live.split(findings,files);
   const appSlug = env.REVIEW_APP_SLUG || "";
   if (!/^[a-z0-9][a-z0-9-]*$/i.test(appSlug)) throw new Error("Missing authenticated review App identity");
   const plan = reconcile(desired, reviewThreads(repository, pr), complete, files, appSlug);
-  console.log("Review reconciliation: " + desired.size + " current findings, " +
-    plan.comments.length + " new comments, " + plan.resolve.length + " obsolete/duplicate threads; reports complete: " + complete);
-  let resolved = 0;
-  let unresolved = 0;
-  // Resolve before posting replacements. Recheck the head before every write.
-  // Query each candidate again so a newly added human reply is not closed.
-  for (const id of plan.resolve) {
-    if (!isCurrent()) return;
-    const current = graphql(`query($id:ID!) { node(id:$id) {
-      ... on PullRequestReviewThread { id isResolved viewerCanResolve
-        comments(first:1) { totalCount nodes { body author { __typename login } } }
-      }
-    } }`, { id }).node;
-    if (!current || current.isResolved || current.comments.totalCount !== 1 || !owned(current, appSlug)) continue;
-    if (!isCurrent()) return;
-    if (current.viewerCanResolve === false) {
-      console.warn("::warning::Obsolete bot thread cannot be resolved by the App: " + id);
-      unresolved++;
-      continue;
-    }
-    if (resolveThread(id)) resolved++;
-    else unresolved++;
+  console.log("Review reconciliation: "+desired.size+" inline findings, "+outside.length+" outside diff, "+plan.remove.length+" stale bot-only threads; complete: "+complete);
+  // Publish the replacement inventory before deleting old diagnostics. Never clear
+  // anything based on a partial/failed scan. Human discussions are not deleted.
+  if(complete)syncPages(repository,pr,Live.pages(outside,repository,sha),appSlug,isCurrent,env);
+  for(const id of plan.remove){
+    if(!isCurrent())return;
+    const current=graphql(`query($id:ID!) { node(id:$id) {
+      ... on PullRequestReviewThread { id comments(first:1) { totalCount nodes { databaseId body author { __typename login } } } }
+    } }`,{id}).node;
+    if(!current||current.comments.totalCount!==1||!owned(current,appSlug))continue;
+    const root=current.comments.nodes[0];
+    const legacy=root.author.login.toLowerCase().replace(/\[bot\]$/,"")==="github-actions";
+    if(!isCurrent())return;
+    deleteComment("repos/"+repository+"/pulls/comments",root.databaseId,legacy?env.GH_READ_TOKEN:env.GH_TOKEN);
   }
-  console.log("Review reconciliation: resolved " + resolved + ", permission-blocked " + unresolved);
   submitReviews(plan.comments, isCurrent, comments => {
     gh(["api", "--method", "POST", endpoint + "/reviews", "--input", "-"], JSON.stringify({
       commit_id: sha,
@@ -217,7 +193,7 @@ function submitReviews(comments, isCurrent, submit) {
   }
 }
 
-module.exports = { commentsFor, submitReviews, reconcile, resolveThread, owned };
+module.exports = { commentsFor, submitReviews, reconcile, deleteComment, owned };
 if (require.main === module) {
   try { main(); }
   catch (error) { console.error("Could not publish inline review findings:", error.message || error); process.exitCode = 1; }
