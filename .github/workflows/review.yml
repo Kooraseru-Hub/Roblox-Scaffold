@@ -12,6 +12,7 @@ jobs:
     name: resolve pull request
     if: github.event.workflow_run.event == 'pull_request' && contains(fromJSON('["success","failure"]'), github.event.workflow_run.conclusion)
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       actions: read
       contents: read
@@ -39,7 +40,8 @@ jobs:
       pull-requests: write
     concurrency:
       group: review-pr-${{ needs.resolve.outputs.pr }}
-      cancel-in-progress: true
+      queue: max
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -74,12 +76,14 @@ jobs:
     needs: resolve
     if: needs.resolve.outputs.pr != '' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     environment:
       name: ci-preview-cloudflare
       deployment: false
     concurrency:
       group: ci-pr-${{ needs.resolve.outputs.pr }}
-      cancel-in-progress: true
+      queue: max
+      cancel-in-progress: false
     permissions:
       actions: read
       contents: read
@@ -134,8 +138,10 @@ jobs:
     needs: [resolve, review, preview]
     if: always() && !cancelled() && needs.resolve.outputs.pr != ''
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     concurrency:
       group: ci-pr-${{ needs.resolve.outputs.pr }}
+      queue: max
       cancel-in-progress: false
     permissions:
       actions: read

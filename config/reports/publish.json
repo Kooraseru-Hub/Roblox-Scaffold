@@ -34,6 +34,14 @@
     "devforum": {
       "label": "DevForum first post",
       "jobName": "publish existing DevForum first post"
+    },
+    "authorize": {
+      "label": "Publication authorization",
+      "jobName": "authorize publication"
+    },
+    "publication-required": {
+      "label": "Publication Required",
+      "jobName": "Publication Required"
     }
   },
   "repairs": {
@@ -66,6 +74,9 @@
     },
     "publish existing DevForum first post": {
       "failure": "Check the approved post snapshot, native image references and protected credentials; rehearse again after edits."
+    },
+    "authorize publication": {
+      "failure": "Check the exact reviewed source SHA and the selected live-publication confirmation. Never retry a stale authorization."
     }
   }
 }

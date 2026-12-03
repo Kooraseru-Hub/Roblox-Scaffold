@@ -29,7 +29,7 @@ jobs:
       contents: read
   measure:
     needs: validate
-    if: ${{ !cancelled() && github.ref_name == github.event.repository.default_branch && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.confirm_private_destination && needs.validate.result == 'success')) }}
+    if: ${{ !cancelled() && github.ref_name == github.event.repository.default_branch && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.confirm_private_destination && needs.validate.result == 'success' && needs.validate.outputs.verified == 'true')) }}
     name: Reconcile benchmark
     runs-on: ubuntu-latest
     timeout-minutes: 60

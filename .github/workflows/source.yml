@@ -30,45 +30,7 @@ jobs:
       - name: check required results
         env:
           RESULTS: ${{ toJSON(needs) }}
-        run: jq -e 'all(.[]; .result == "success")' <<< "$RESULTS"
-  source-review:
-    name: publish accepted source review
-    needs: validate
-    if: ${{ always() && !cancelled() && github.ref_name == github.event.repository.default_branch }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      actions: read
-    concurrency:
-      group: source-review-${{ github.sha }}
-      cancel-in-progress: false
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: ${{ github.sha }}
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
-        with:
-          node-version: '24'
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          name: rules-audit-findings
-          path: build/source-rule-findings
-      - name: create repository-scoped source review App token
-        id: app
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
-        with:
-          client-id: ${{ vars.APP_CLIENT_ID || vars.APP_ID }}
-          private-key: ${{ secrets.APP_PRIVATE_KEY }}
-          permission-contents: read
-      - name: publish surviving findings to their introducing commits
-        env:
-          GH_TOKEN: ${{ steps.app.outputs.token }}
-          SOURCE_REVIEW_APP_SLUG: ${{ steps.app.outputs.app-slug }}
-          SOURCE_REVIEW_BEFORE: ${{ github.event.before }}
-        run: node .github/components/quality/code-review/source-publish.cjs
+        run: jq -e 'length == 2 and all(.[]; .result == "success" and .outputs.verified == "true")' <<< "$RESULTS"
   shared-app:
     name: verify shared credentials
     needs: required
@@ -139,7 +101,7 @@ jobs:
   report:
     name: execution report
     if: ${{ always() }}
-    needs: [validate, build, required, shared-app, benchmark, source-review]
+    needs: [validate, build, required, shared-app, benchmark]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

@@ -7,6 +7,14 @@ on:
         description: Repository maintenance (rehearse never writes)
         options: [rehearse, labels, milestones]
         default: rehearse
+      revision:
+        description: Exact current source commit SHA for live maintenance
+        type: string
+        default: ''
+      confirm:
+        description: Authorize repository changes
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -23,9 +31,13 @@ jobs:
       - run: dependencies/managed/bin/lute/lute run .github/components/work/maintenance.luau
   apply:
     needs: validate
-    if: github.ref_name == github.event.repository.default_branch && inputs.target != 'rehearse'
+    if: github.ref_name == github.event.repository.default_branch && inputs.target != 'rehearse' && inputs.confirm
     runs-on: ubuntu-latest
     environment: ci-publication
+    concurrency:
+      group: production-publication
+      queue: max
+      cancel-in-progress: false
     permissions:
       contents: read
       issues: write
@@ -37,6 +49,21 @@ jobs:
         with:
           node-version: '24'
       - run: node dependencies/packages/core/dependencyLoader/index.ts --only luau.lute --exec luau.lute --version
+      - name: verify current authorized source before mutation
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AUTHORIZED_SHA: ${{ inputs.revision }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          [[ "$AUTHORIZED_SHA" =~ ^[a-f0-9]{40}$ && "$AUTHORIZED_SHA" == "$GITHUB_SHA" ]]
+          [[ "$GITHUB_REF" == "refs/heads/$DEFAULT_BRANCH" ]]
+          current="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$DEFAULT_BRANCH" --jq .object.sha)"
+          if [[ "$current" != "$AUTHORIZED_SHA" ]]; then
+            echo "::error::Publication authorization is stale. Review the current source and dispatch again."
+            exit 1
+          fi
       - env:
           GH_TOKEN: ${{ github.token }}
           MAINTENANCE_TARGET: ${{ inputs.target }}

@@ -3,14 +3,14 @@
 // The intake run is only a signal. Resolve identity from GitHub's own metadata,
 // never from an artifact, PR-controlled script, cache, or workflow output.
 const fs = require("node:fs");
-const { execFileSync } = require("node:child_process");
+const { github } = require("../workflows/retry-read.cjs");
 const SHA = /^[a-f0-9]{40}$/;
 const REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const REF = /^[A-Za-z0-9][A-Za-z0-9._/-]*$/;
 const id = n => Number.isSafeInteger(n) && n > 0;
 
 function api(endpoint) {
-  return JSON.parse(execFileSync("gh", ["api", "--method", "GET", endpoint], {
+  return JSON.parse(github(["api", "--method", "GET", endpoint], {
     encoding: "utf8", timeout: 30000, maxBuffer: 16 * 1024 * 1024
   }));
 }
@@ -27,6 +27,7 @@ function resolve(event, mode, get = api, repository = process.env.GITHUB_REPOSIT
 
   const workflow = get(base + "/actions/workflows/" + file);
   const run = get(base + "/actions/runs/" + signal.id);
+  if (run.id === signal.id && run.run_attempt > signal.run_attempt) return null;
   if (run.id !== signal.id || run.run_attempt !== signal.run_attempt ||
       run.workflow_id !== workflow.id || workflow.path !== ".github/workflows/" + file ||
       run.repository?.id !== event.repository.id || run.event !== "pull_request" ||

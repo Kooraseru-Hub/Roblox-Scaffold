@@ -1,5 +1,5 @@
 "use strict";
-const { execFileSync } = require("node:child_process");
+const { github } = require("../workflows/retry-read.cjs");
 const Badge=require("../reporting/badges.cjs");
 const esc=v=>String(v).replace(/[&<>"\x27]/g,c=>"&#"+c.charCodeAt(0)+";");
 function centered(items){return '<div align="center">\n  '+items.join("\n  ")+'\n</div>';}
@@ -54,12 +54,14 @@ async function sync({repository,pr,sha,status,run,reviewResult,previewResult,the
   const prior=previous||legacy;
   const preview=deployed(prior?.body,repository,sha);
   // Never regress a completed summary when intake is delayed, including migration.
-  const preserve=status==="pending"&&(Boolean(preview)||(prior?.body.includes("/commit/"+sha+")")&&/\*\*CI:\*\* (Passed|Failed)/.test(prior?.body||"")));
+  const preserve=status==="pending"&&prior?.body.includes("/commit/"+sha+")")&&/\*\*CI:\*\* (Passed|Failed)/.test(prior?.body||"");
   const failedJobs=[],jobs=[],artifacts=[];
   if(status!=="pending"&&run){
     const pages=await request("GET",base+"/actions/runs/"+run+"/jobs?per_page=100",undefined,true,readToken);
-    const inventory=await request("GET",base+"/actions/runs/"+run+"/artifacts?per_page=100",undefined,true,readToken);
-    for(const item of inventory.flatMap(page=>page.artifacts||[]))artifacts.push(item);
+    try {
+      const inventory=await request("GET",base+"/actions/runs/"+run+"/artifacts?per_page=100",undefined,true,readToken);
+      for(const item of inventory.flatMap(page=>page.artifacts||[]))artifacts.push(item);
+    }catch{console.warn("::warning::Artifact inventory unavailable; summary retains validation status without artifact links");}
     for(const item of pages.flatMap(page=>page.jobs||[])){jobs.push(item);if(item.conclusion==="failure"&&typeof item.name==="string")failedJobs.push(item.name);}
   }
   const body=preserve?prior.body:render({repository,sha,status,run,preview,reviewResult,previewResult,failedJobs,jobs,artifacts,theme:theme||await Badge.load(repository)});
@@ -76,7 +78,7 @@ async function sync({repository,pr,sha,status,run,reviewResult,previewResult,the
 }
 function api(method,endpoint,body,paginate=false,token){
   const args=["api","--method",method,endpoint,...(paginate?["--paginate","--slurp"]:[]),...(body?["--input","-"]:[])];
-  const output=execFileSync("gh",args,{encoding:"utf8",input:body?JSON.stringify(body):undefined,timeout:45000,maxBuffer:8*1024*1024,env:token?{...process.env,GH_TOKEN:token}:process.env});
+  const output=github(args,{encoding:"utf8",input:body?JSON.stringify(body):undefined,timeout:45000,maxBuffer:8*1024*1024,env:token?{...process.env,GH_TOKEN:token}:process.env});
   const result=output.trim()?JSON.parse(output):null;
   return paginate?result.flat():result;
 }

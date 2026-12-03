@@ -1,6 +1,10 @@
 name: Build
 on:
   workflow_call:
+    outputs:
+      verified:
+        description: Every required leaf job completed successfully
+        value: ${{ jobs.completion.outputs.verified }}
 permissions:
   contents: read
 env:
@@ -126,3 +130,54 @@ jobs:
           name: generated-branches
           path: build/github/branches
           if-no-files-found: error
+  publication-rehearsal:
+    name: publication rehearsal
+    needs: [documentation, releases, branches]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24'
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: Kooraseru-Hub/CI-Packages
+          ref: 1ac0212c661c6eaba610404e9bae1ad0db88b65b
+          path: build/external-packages
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: documentation
+          path: build/rehearsal/pages
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: releases
+          path: build/github/releases
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: generated-branches
+          path: build/github/branches
+      - name: exercise publication adapters without credentials
+        run: node .github/components/quality/workflows/rehearse.cjs
+  completion:
+    name: verify every required job
+    if: ${{ always() }}
+    needs: [documentation, releases, branches, publication-rehearsal]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      verified: ${{ steps.verify.outputs.verified }}
+    steps:
+      - id: verify
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          set -euo pipefail
+          jq -e 'length == 4 and all(.[]; .result == "success")' <<< "$RESULTS"
+          echo "verified=true" >> "$GITHUB_OUTPUT"

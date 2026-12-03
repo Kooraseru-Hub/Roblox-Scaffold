@@ -81,8 +81,9 @@ jobs:
       name: ci-preview-cloudflare
       deployment: false
     concurrency:
-      group: ci-${{ needs.resolve.outputs.alias }}
-      cancel-in-progress: true
+      group: ${{ (inputs.preview_kind == 'pr' || inputs.preview_kind == 'delete-pr') && format('ci-pr-{0}', inputs.preview_pr) || format('ci-{0}', needs.resolve.outputs.alias) }}
+      queue: max
+      cancel-in-progress: false
     permissions:
       contents: read
       pull-requests: write

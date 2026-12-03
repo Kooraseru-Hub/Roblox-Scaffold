@@ -79,11 +79,11 @@ test("source and publish call reusable stages directly without nesting CI",()=>{
 
 require("../../.github/components/quality/code-review/app-installation.test.cjs");
 
-test("persistent storage is restricted to trusted accepted-branch operations",()=>{
+test("persistent storage is an explicit accepted-branch operation, not a prerequisite for ordinary CI",()=>{
  const publish=workflow("publish"),storage=publish.split("\n  storage:\n")[1].split("\n  report:\n")[0];
  assert.match(storage,/inputs\.target == 'storage'/);
  assert.match(storage,/github\.ref_name == github\.event\.repository\.default_branch/);
- assert.match(storage,/needs: required/);
+ assert.match(storage,/needs: authorize/);
  assert.match(storage,/RCLONE_OAUTH: \$\{\{ secrets\.RCLONE_OAUTH \}\}/);
  assert.match(storage,/name: persistent-storage-receipt/);
  assert.doesNotMatch(storage,/rclone (?:sync|purge|delete)|GITHUB_STEP_SUMMARY/);
@@ -100,12 +100,13 @@ test("external publication has explicit confirmation and protected credential jo
  for(const job of [roblox,devforum]){
   assert.match(job,/inputs\.confirm_external/);
   assert.match(job,/github\.ref_name == github\.event\.repository\.default_branch/);
-  assert.match(job,/needs: \[required, external-rehearsal\]/);
+  assert.match(job,/needs: \[required, authorize, external-rehearsal\]/);
  }
  assert.match(roblox,/environment: roblox-publish/);
  assert.match(devforum,/environment: ci-devforum/);
  for(const name of ["ci","build","validate","review","preview","close"])assert.doesNotMatch(workflow(name),/secrets\.(ROBLOX_API_KEY|DEVFORUM_USER_API_KEY)/);
 });
+
 
 test("trusted summary and preview writers use the same scoped App identity",()=>{
  for(const [name,slug] of [["pr-summary","SUMMARY_APP_SLUG"],["review","SUMMARY_APP_SLUG"],["review","PREVIEW_APP_SLUG"],["preview","PREVIEW_APP_SLUG"],["close","PREVIEW_APP_SLUG"]]){
@@ -119,7 +120,6 @@ test("trusted summary and preview writers use the same scoped App identity",()=>
  assert.match(workflow("review"),/GH_READ_TOKEN: \$\{\{ github\.token \}\}/);
  assert.doesNotMatch(workflow("ci"),/create-github-app-token/);
 });
-
 test("automatic benchmark credentials are confined to a protected accepted-source reusable job",()=>{
  const source=workflow("source");
  const benchmark=source.split("\n  benchmark:\n")[1].split("\n  report:\n")[0];
