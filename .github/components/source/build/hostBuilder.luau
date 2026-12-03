@@ -1,21 +1,16 @@
 -- .github/components/source/build/hostBuilder.luau
 --!strict
 
-local Fs = require("@std/fs")
-local Glob = require("@formats/glob")
-local Toml = require("@formats/toml")
-local Process = require("@lute/process")
+const Fs = require("@std/fs")
+const Glob = require("@formats/glob")
+const Toml = require("@formats/toml")
+const Json = require("@formats/json")
+const Process = require("@lute/process")
 
 local HostBuilder = {}
 HostBuilder.__index = HostBuilder
 
 export type HostBuilder = setmetatable<{}, typeof(HostBuilder)>
-
---- Construct an independent host build operation.
-function HostBuilder.new(): HostBuilder
-	local fields = {}
-	return setmetatable(fields, HostBuilder)
-end
 
 --- Validate the host contracts, build the selected host or all hosts, and check declared artifacts.
 function HostBuilder.Run(_: HostBuilder): ()
@@ -36,6 +31,7 @@ function HostBuilder.Run(_: HostBuilder): ()
 	end
 	local selected = 0
 
+	-- Resolve each host contract before selecting the requested build target.
 	for _, contractPath in entries do
 		local hostName = contractPath:match("^source/hosts/([a-z0-9-]+)/host%.toml$")
 		if not hostName then error("Unexpected host contract path", 0) end
@@ -46,9 +42,7 @@ function HostBuilder.Run(_: HostBuilder): ()
 		if not (Fs.exists(entry) and Fs.type(entry) == "file") then
 			error(`{directory}: a host requires a regular init.luau implementation`, 0)
 		end
-		local decodedValue = Toml.decode(Fs.readFileToString(contractPath))
-		if type(decodedValue) ~= "table" then error(`{contractPath}: expected a TOML table`, 0) end
-		local decoded = decodedValue :: { [string]: unknown }
+		const decoded = Json.record(Toml.decode(Fs.readFileToString(contractPath)))
 		if type(decoded) ~= "table" or type(decoded.artifacts) ~= "table" or #decoded.artifacts == 0 then
 			error(`{contractPath}: artifacts must be a nonempty array`, 0)
 		end
@@ -75,7 +69,7 @@ function HostBuilder.Run(_: HostBuilder): ()
 			error(`{entry}: host module must return a table with Build()`, 0)
 		end
 		local outputs: { string } = {}
-		for _, output in decoded.artifacts :: { unknown } do
+		for _, output in decoded.artifacts do
 			if type(output) ~= "string" then error(`{contractPath}: artifacts must be strings`, 0) end
 			table.insert(outputs, output)
 		end
@@ -113,7 +107,15 @@ function HostBuilder.Run(_: HostBuilder): ()
 		print(`Built host from {entry}`)
 	end
 
+	-- An explicitly selected target must match exactly one contract.
 	if target and selected ~= 1 then error(`Unknown CI_HOST_TARGET {target}`, 0) end
 end
+
+--- Construct an independent host build operation.
+function HostBuilder.new(): HostBuilder
+	local fields = {}
+	return setmetatable(fields, HostBuilder)
+end
+
 
 return HostBuilder

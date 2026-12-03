@@ -54,7 +54,11 @@ function render(config,style,template,{repository,runId,sha,needs,jobs=[],artifa
    if(!q||q.version!==1||!Array.isArray(q.diagnostics)){qrows.push([label,"unavailable","–","–"]);continue;}
    const actual=q.diagnostics.filter(x=>x&&!x.fixture),count=s=>actual.filter(x=>x.severity===s).length;
    qrows.push([label,count("error"),count("warning"),count("information")]);
-   if(actual.length)notes.push("> [!NOTE]\n> **"+label+"**: "+actual.slice(0,10).map(x=>esc(x.file)+":"+esc(x.line)+" "+esc(x.message)).join("; ")+(actual.length>10?" (see artifacts for remaining findings).":""));
+   if(actual.length){
+    const items=actual.slice(0,10).map(x=>"> - "+esc(x.file)+":"+esc(x.line)+" "+esc(x.message));
+    const remaining=actual.length>10?[">","> See artifacts for remaining findings."]:[];
+    notes.push(["> [!NOTE]","> **"+label+"**",">",...items,...remaining].join("\n"));
+   }
  }
  const failed=Object.values(needs).some(x=>x.result==="failure"),cancelled=Object.values(needs).some(x=>x.result==="cancelled");
  const warn=alerts.some(a=>a.startsWith("> [!WARNING]"));
@@ -73,7 +77,7 @@ async function main(){
  try{artifacts=(await collectArtifacts(context)).artifacts;}catch{console.warn("Artifact inventory unavailable");}
  const quality=config.quality?readQuality(artifacts,context):{};
  const base="https://github.com/"+e.GITHUB_REPOSITORY;
- const links={publish:base+"/actions/workflows/publish.yml",preview:base+"/actions/workflows/preview.yml",maintenance:base+"/actions/workflows/maintenance.yml",settings:base+"/settings/environments"};
+ const links={publish:base+"/actions/workflows/manual.yml",preview:base+"/actions/workflows/manual.yml",maintenance:base+"/actions/workflows/manual.yml",settings:base+"/settings/environments"};
  fs.appendFileSync(e.GITHUB_STEP_SUMMARY,render(config,style,template,{...context,needs,jobs,artifacts,quality,links}));
 }
 module.exports={render,badge};

@@ -6,4 +6,4 @@ Replace `source/Example.luau`, configure model name and source paths in `config/
 
 CI stages RBXM and ZIP artifacts from the selected Git commit, documentation, releases and distribution branches. The model writer supports ModuleScript trees; arbitrary plugin/place formats require additional builders.
 
-Roblox and DevForum publication records are disabled and have no destination IDs. There are no release records. GitHub publication requires explicit Publish dispatch; rehearsal is the default. Cloudflare previews are opt-in. Configure destinations, credentials and protected environments before enabling publication. See [external publication](config/publishing/EXTERNAL.md).
+Roblox and DevForum publication records are disabled and have no destination IDs. There are no release records. Source automatically publishes the configured GitHub release and generated-branch targets after checks pass. Use Manual for rehearsals, recovery, external publication, and the optional cloud benchmark. Cloudflare previews are opt-in. Configure destinations, credentials and protected environments before enabling publication. See [external publication](config/publishing/EXTERNAL.md).

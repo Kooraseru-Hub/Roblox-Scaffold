@@ -1,11 +1,10 @@
 name: Preview
 on:
-  workflow_dispatch:
+  workflow_call:
     inputs:
       preview_kind:
-        type: choice
+        type: string
         description: Preview or retire a target
-        options: [pr, branch, delete-pr, delete-branch]
         default: pr
       preview_pr:
         type: number
@@ -15,6 +14,11 @@ on:
         type: string
         description: Branch name (for branch targets)
         default: ''
+    secrets:
+      APP_PRIVATE_KEY:
+        required: false
+      CLOUDFLARE_PAGES_API_TOKEN:
+        required: false
 permissions: {}
 env:
   CLOUDFLARE_PAGES_PROJECT: ${{ vars.CLOUDFLARE_PAGES_PROJECT }}

@@ -9,6 +9,10 @@ on:
       target:
         type: string
         required: true
+      source_targets:
+        description: JSON array of enabled GitHub targets for accepted source
+        type: string
+        default: '[]'
       revision:
         type: string
         required: true
@@ -20,7 +24,7 @@ permissions:
 jobs:
   releases:
     name: releases
-    if: github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch && inputs.confirmed && inputs.target == 'releases'
+    if: github.ref_name == github.event.repository.default_branch && inputs.confirmed && ((github.event_name == 'workflow_dispatch' && inputs.target == 'releases') || (github.event_name == 'push' && inputs.target == 'source' && contains(fromJSON(inputs.source_targets), 'releases')))
     runs-on: ubuntu-latest
     environment: ci-publication
     permissions:
@@ -57,7 +61,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
   branches:
     name: generated branches
-    if: github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch && inputs.confirmed && inputs.target == 'branches'
+    if: github.ref_name == github.event.repository.default_branch && inputs.confirmed && ((github.event_name == 'workflow_dispatch' && inputs.target == 'branches') || (github.event_name == 'push' && inputs.target == 'source' && contains(fromJSON(inputs.source_targets), 'branches')))
     runs-on: ubuntu-latest
     environment: ci-publication
     permissions:
@@ -95,7 +99,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
   pages-artifact:
     name: prepare pages
-    if: inputs.target == 'pages' && inputs.confirmed
+    if: inputs.confirmed && ((github.event_name == 'workflow_dispatch' && inputs.target == 'pages') || (github.event_name == 'push' && inputs.target == 'source' && contains(fromJSON(inputs.source_targets), 'pages')))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
@@ -108,7 +112,7 @@ jobs:
   pages:
     name: deploy pages
     needs: pages-artifact
-    if: github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch && inputs.confirmed && inputs.target == 'pages'
+    if: github.ref_name == github.event.repository.default_branch && inputs.confirmed && ((github.event_name == 'workflow_dispatch' && inputs.target == 'pages') || (github.event_name == 'push' && inputs.target == 'source' && contains(fromJSON(inputs.source_targets), 'pages')))
     runs-on: ubuntu-latest
     environment:
       name: github-pages
@@ -147,12 +151,17 @@ jobs:
         env:
           RESULTS: ${{ toJSON(needs) }}
           TARGET: ${{ inputs.target }}
+          SOURCE_TARGETS: ${{ inputs.source_targets }}
         run: |
           set -euo pipefail
           case "$TARGET" in
             releases) selected=(releases);;
             branches) selected=(branches);;
             pages) selected=(pages-artifact pages);;
+            source)
+              jq -e 'type == "array" and length > 0 and all(.[]; IN("releases","branches","pages"))' <<< "$SOURCE_TARGETS"
+              mapfile -t selected < <(jq -r '.[] | if . == "pages" then "pages-artifact", "pages" else . end' <<< "$SOURCE_TARGETS")
+              ;;
             *) exit 1;;
           esac
           for job in "${selected[@]}"; do

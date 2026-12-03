@@ -5,12 +5,13 @@ const Fs = require("@std/fs")
 const Process = require("@lute/process")
 const Hash = require("@formats/hash")
 const Glob = require("@formats/glob")
+const Json = require("@formats/json")
 
 local ReleaseAssets = {}
 export type Asset = { name: string, path: string, digest: string }
 
---- Stage matching assets from the selected release commit and return their metadata.
-function ReleaseAssets.Stage(patterns: unknown, directory: string, commit: string): { Asset }
+--- Copy and hash matching build artifacts only when they originate from the release commit.
+function ReleaseAssets.Stage(patterns: Json.Value, directory: string, commit: string): { Asset }
 	local assets: { Asset } = {}
 	if patterns == nil then
 		return assets
@@ -23,25 +24,19 @@ function ReleaseAssets.Stage(patterns: unknown, directory: string, commit: strin
 	end
 	local head = Process.run({ "git",  "rev-parse", "HEAD" })
 
-	-- Historical deliverables are regenerated from the resolved Git object, never reused from HEAD.
-	if not head.ok or #commit ~= 40 or not commit:match("^%x+$") then
-		error("Unable to verify release source commit", 0)
-	end
-	const historical = head.stdout:gsub("%s+$", "") ~= commit
-	const assetRoot = if historical then `build/artifacts/source/{commit}/` else "build/artifacts/source/"
-	-- Only older commits need a separate archive build.
-	if historical then
-		const result = Process.run({ "bash", ".github/components/source/build/archive.sh", commit, assetRoot })
-		if not result.ok then
-			error(`Unable to build historical Roblox assets: {result.stderr}`, 0)
-		end
+	-- Require the build checkout to match the commit selected for publication.
+	if not head.ok or head.stdout:gsub("%s+$", "") ~= commit then
+		error(
+			"Release assets must come from the checked-out release source commit; refusing to attach another commit's binaries",
+			0
+		)
 	end
 
-	-- Track matched source paths so overlapping patterns cannot duplicate assets.
+	-- Track source paths and staged names independently to reject collisions.
 	local sources: { [string]: boolean } = {}
 	local names: { [string]: boolean } = {}
 
-	-- Validate and expand each authored asset pattern.
+	-- Validate each glob and reject source or output-name collisions.
 	for index, pattern in patterns do
 		if
 			type(index) ~= "number"
@@ -59,13 +54,12 @@ function ReleaseAssets.Stage(patterns: unknown, directory: string, commit: strin
 			end
 		end
 
-		if Glob.Overlaps(pattern, "build/github/**")
-			or not pattern:match("^build/artifacts/source/") then
-			error("Release assets must select deliverables under build/artifacts/source/", 0)
+		if Glob.Overlaps(pattern, "build/github/**") then
+			error("Release assets must select build deliverables outside generated repository content", 0)
 		end
 		local count = 0
 
-		for _, path in Glob.Find(if historical then assetRoot .. pattern:sub(#"build/artifacts/source/" + 1) else pattern) do
+		for _, path in Glob.Find(pattern) do
 			local metadata = (if Fs.exists(path) then Fs.type(path) else nil)
 			if metadata == "dir" then
 				continue
@@ -99,7 +93,7 @@ function ReleaseAssets.Stage(patterns: unknown, directory: string, commit: strin
 		end
 	end
 
-	-- Sort staged assets by name for deterministic publication.
+	-- Sort the validated assets for deterministic publication.
 	table.sort(assets, function(left: Asset, right: Asset): boolean
 		return left.name < right.name
 	end)

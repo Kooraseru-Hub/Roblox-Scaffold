@@ -1,15 +1,15 @@
 -- .github/components/distribution/packages/build/packageBuilder.luau
 --!strict
 
-local Fs = require("@std/fs")
-local Json = require("@formats/json")
-local PackageRecords = require("./packageRecords")
-
-local OUTPUT_ROOT = "build/github/packages"
+const Fs = require("@std/fs")
+const Json = require("@formats/json")
+const PackageRecords = require("./packageRecords")
 
 local PackageBuilder = {}
 PackageBuilder.__index = PackageBuilder
 export type PackageBuilder = setmetatable<{}, typeof(PackageBuilder)>
+
+const OUTPUT_ROOT = "build/github/packages"
 
 --- Create a regular output directory without following symbolic links.
 local function ensureDirectory(path: string): ()
@@ -24,16 +24,12 @@ local function ensureDirectory(path: string): ()
 	end
 end
 
---- Construct an independent package staging operation.
-function PackageBuilder.new(): PackageBuilder
-	return setmetatable({}, PackageBuilder)
-end
-
 --- Validate package records and stage their declared files under the build output.
 function PackageBuilder.Run(_: PackageBuilder): string?
 	local records = PackageRecords.Read()
 	local metadata = (if Fs.exists(OUTPUT_ROOT) then Fs.type(OUTPUT_ROOT) else nil)
 
+	-- Only replace a normal output directory; never follow a symbolic link.
 	if metadata == "link" then
 		error(`Refusing to replace a symlink: {OUTPUT_ROOT}`, 0)
 	elseif metadata == "dir" then
@@ -42,11 +38,13 @@ function PackageBuilder.Run(_: PackageBuilder): string?
 		error(`Expected directory: {OUTPUT_ROOT}`, 0)
 	end
 
+	-- Recreate the staging hierarchy after validating the old output.
 	ensureDirectory("build")
 	ensureDirectory("build/github")
 	ensureDirectory(OUTPUT_ROOT)
 	local index: { PackageRecords.Entry } = {}
 
+	-- Stage each package independently and record its emitted files.
 	for _, entry in records.entries do
 		local directory = `{OUTPUT_ROOT}/{entry.name}`
 		ensureDirectory(directory)
@@ -72,6 +70,7 @@ function PackageBuilder.Run(_: PackageBuilder): string?
 		})
 	end
 
+	-- Write the completed index only after all packages have been staged.
 	Fs.writeStringToFile(
 		`{OUTPUT_ROOT}/index.json`,
 		(Json.encode({ onExisting = records.onExisting, packages = index }):gsub('"packages":{}', '"packages":[]'))
@@ -83,5 +82,11 @@ function PackageBuilder.Run(_: PackageBuilder): string?
 	print(`Staged {#index} package records into {OUTPUT_ROOT}`)
 	return nil
 end
+
+--- Construct an independent package staging operation.
+function PackageBuilder.new(): PackageBuilder
+	return setmetatable({}, PackageBuilder)
+end
+
 
 return PackageBuilder

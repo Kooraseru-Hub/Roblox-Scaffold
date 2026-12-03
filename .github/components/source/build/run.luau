@@ -1,5 +1,5 @@
 -- .github/components/source/build/run.luau
 --!strict
 
-local HostBuilder = require("./hostBuilder")
+const HostBuilder = require("./hostBuilder")
 HostBuilder.new():Run()

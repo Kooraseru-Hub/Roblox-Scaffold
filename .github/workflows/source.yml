@@ -1,5 +1,5 @@
-name: Validate Source
-run-name: "Validate accepted source - ${{ github.ref_name }}"
+name: Source
+run-name: "Ship accepted source · ${{ github.sha }}"
 on:
   push:
     branches: [source]
@@ -7,6 +7,10 @@ permissions:
   contents: read
 env:
   CLOUDFLARE_PAGES_PROJECT: ${{ vars.CLOUDFLARE_PAGES_PROJECT }}
+concurrency:
+  group: production-publication
+  queue: max
+  cancel-in-progress: false
 jobs:
   validate:
     name: Validate
@@ -30,7 +34,15 @@ jobs:
       - name: check required results
         env:
           RESULTS: ${{ toJSON(needs) }}
-        run: jq -e 'length == 2 and all(.[]; .result == "success" and .outputs.verified == "true")' <<< "$RESULTS"
+          CODE_WARNINGS: ${{ needs.validate.outputs.code_warnings }}
+          RULE_WARNINGS: ${{ needs.validate.outputs.rule_warnings }}
+        run: |
+          set -euo pipefail
+          jq -e 'keys == ["build","validate"] and all(.[]; .result == "success" and .outputs.verified == "true")' <<< "$RESULTS"
+          [[ "$CODE_WARNINGS" == 0 && "$RULE_WARNINGS" == 0 ]] || {
+            echo "::error::Accepted source must pass both warning checks before publication."
+            exit 1
+          }
   shared-app:
     name: verify shared credentials
     needs: required
@@ -87,6 +99,36 @@ jobs:
             console.log('Cloudflare Pages project verified: '+host);
           })().catch(error=>{console.error(error.message);process.exitCode=1;});
           NODE
+  destinations:
+    name: Resolve publication targets
+    needs: required
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      targets: ${{ steps.plan.outputs.targets }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - id: plan
+        run: python3 .github/components/distribution/source-targets.py
+  publish:
+    name: Publish accepted source
+    needs: [required, shared-app, destinations]
+    if: github.ref_name == github.event.repository.default_branch
+    uses: ./.github/workflows/github.yml
+    permissions:
+      contents: write
+      pages: write
+      id-token: write
+    with:
+      target: source
+      source_targets: ${{ needs.destinations.outputs.targets }}
+      revision: ${{ github.sha }}
+      confirmed: true
   benchmark:
     name: Benchmark
     needs: required
@@ -101,7 +143,7 @@ jobs:
   report:
     name: execution report
     if: ${{ always() }}
-    needs: [validate, build, required, shared-app, benchmark]
+    needs: [validate, build, required, shared-app, destinations, publish, benchmark]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

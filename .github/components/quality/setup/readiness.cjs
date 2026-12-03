@@ -10,7 +10,8 @@ const { configFromFile } = require("../template-updates/version.cjs");
 const ROOT = path.resolve(__dirname, "../../../..");
 const REQUIRED = [
   ".github/workflows/ci.yml",
-  ".github/workflows/publish.yml",
+  ".github/workflows/source.yml",
+  ".github/workflows/manual.yml",
   "dependencies/dependencies.json",
   "dependencies/dependencies.lock",
 ];
@@ -64,7 +65,7 @@ function analyze(directory = ROOT, env = process.env) {
   }
   const project = identity(env, directory);
   let version = null, declaredTarget = null;
-  const pushOperation = "native CI";
+  const pushOperation = "checks, build, then configured GitHub publication";
   try { version = configFromFile(path.join(directory, "config/template.json")); }
   catch (error) { issues.push("Template metadata: " + error.message); }
   try {
@@ -79,8 +80,7 @@ function analyze(directory = ROOT, env = process.env) {
   }
   if (!project.repository) notes.push("GitHub repository identity unavailable offline; it is resolved from GITHUB_REPOSITORY on GitHub.");
   if (!project.defaultBranch) notes.push("Default branch unknown locally; GitHub Actions resolves it from the repository event.");
-  const publishing = false;
-  notes.push("Default pushes run read-only CI. Use Publish on the default branch for optional publication.");
+  notes.push("Source publishes configured GitHub targets. Use Manual on the default branch for recovery or optional external publication.");
   if (project.defaultBranch === "main") notes.push("Generated branch 'main' already matches the default branch. The branch publisher will skip it rather than overwrite it.");
   notes.push("A successful readiness check does not prove marketplace trust registration or GitHub environment secret availability.");
   return {
@@ -91,7 +91,7 @@ function analyze(directory = ROOT, env = process.env) {
     templateVersion: version?.installed || null,
     pushOperation,
     generatedBranchConfigured: fs.existsSync(branchSource),
-    publicationEnabled: publishing,
+    publicationEnabled: fs.existsSync(path.join(directory, ".github/workflows/source.yml")),
     issues, notes,
   };
 }

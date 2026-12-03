@@ -49,7 +49,7 @@
       "failure": "Inspect the failing build or validation step, correct the source, and rerun CI."
     },
     "GitHub releases": {
-      "failure": "Inspect release definitions, tags and generated assets. Correct the release source and dispatch Publish with target releases."
+      "failure": "Inspect release definitions, tags and generated assets. Correct the release source and dispatch Manual with target releases."
     },
     "Generated branches": {
       "failure": "Inspect the generated branch artifact, current destination branch and expected heads. Reconcile conflicting updates before dispatching target branches."

@@ -1,32 +1,43 @@
-name: CI
-run-name: "PR #${{ github.event.pull_request.number }} - ${{ github.event.pull_request.title }}"
+name: Pull Request
+run-name: "PR #${{ github.event.pull_request.number }} · ${{ github.event.action }}"
 on:
   pull_request:
-    types: [opened, reopened, synchronize, ready_for_review, converted_to_draft]
-  workflow_call:
+    types: [opened, reopened, synchronize, ready_for_review, converted_to_draft, closed]
+    branches: [source]
 permissions:
   contents: read
 concurrency:
   group: ci-validation-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
+  closure:
+    if: github.event.action == 'closed'
+    name: Record pull request closure
+    permissions: {}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo 'Pull request closed. The trusted preview workflow verifies its identity.'
   policy:
+    if: github.event.action != 'closed'
     uses: Kooraseru-Hub/.github/.github/workflows/lock-review.yml@aa29c75e6d52fd6a75e7fc79b9d98e2f2d585ae8
     permissions:
       contents: read
   validate:
+    if: github.event.action != 'closed'
     name: Validate
     uses: ./.github/workflows/validate.yml
     permissions:
       contents: read
   build:
+    if: github.event.action != 'closed'
     name: Build
     uses: ./.github/workflows/build.yml
     permissions:
       contents: read
   warnings:
     name: Code Warnings
-    if: ${{ always() }}
+    if: ${{ always() && github.event.action != 'closed' }}
     needs: validate
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -49,7 +60,7 @@ jobs:
           fi
   required:
     name: CI Required
-    if: ${{ always() }}
+    if: ${{ always() && github.event.action != 'closed' }}
     needs: [policy, validate, build]
     runs-on: ubuntu-latest
     permissions:
@@ -63,7 +74,7 @@ jobs:
   report:
     name: execution report
     needs: [validate, build, required]
-    if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+    if: ${{ !cancelled() && github.event.action != 'closed' }}
     continue-on-error: true
     runs-on: ubuntu-latest
     timeout-minutes: 5

@@ -1,34 +1,42 @@
 -- dependencies/packages/checks/ruleLinter/runner.luau
 --!strict
 
-local Diagnostic = require("@ruleLinter/diagnostic")
-local Rule = require("@ruleLinter/rule")
+const Diagnostic = require("@ruleLinter/diagnostic")
+const Rule = require("@ruleLinter/rule")
+const Json = require("@formats/json")
+
+export type Module = {
+	Create: ((Json.Value) -> Module)?,
+	Check: ((Module, Rule.Context) -> { Diagnostic.Finding })?,
+}
 
 --- Load a workspace-relative rule module, propagating load failures.
-local function loadRule(entry: string): unknown
+local function loadRule(entry: string): Module
 	local modulePath = "@workspace/" .. entry:gsub("/init%.luau$", ""):gsub("%.luau$", "")
 	local loaded, result = pcall(require, modulePath)
 	if not loaded then
 		error(tostring(result), 0)
 	end
+	if type(result) ~= "table" then
+		error("Rule module must return a table", 0)
+	end
 	return result
 end
 
 --- Instantiate a configured rule or validate an already constructed rule.
-local function configure(module: unknown, settings: unknown): Rule.Rule
-	local result = module
-
-	if type(module) == "table" then
-		local create = (module :: { [string]: unknown }).Create
-		if type(create) == "function" then
-			result = (create :: (unknown) -> unknown)(settings)
-		end
+local function configure(module: Module, settings: Json.Value): Rule.Rule
+	const create = module.Create
+	const result = if type(create) == "function" then create(settings) else module
+	if type(result) ~= "table" then
+		error("Rule factory must return a table", 0)
 	end
-
-	if type(result) ~= "table" or type(result.Check) ~= "function" then
+	const check = result.Check
+	if type(check) ~= "function" then
 		error("Rule does not implement Check", 0)
 	end
-	return result :: Rule.Rule
+	return Rule.new(function(context: Rule.Context): { Diagnostic.Finding }
+		return check(result, context)
+	end)
 end
 
 --- Evaluate a configured validator against each source, attributing failures to its identity.

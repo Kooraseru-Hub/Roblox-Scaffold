@@ -1,19 +1,20 @@
 -- .github/components/governance/branches/build/branchBuilder.luau
 --!strict
 
-local Fs = require("@std/fs")
-local Toml = require("@formats/toml")
-local Glob = require("@formats/glob")
+const Fs = require("@std/fs")
+const Toml = require("@formats/toml")
+const Json = require("@formats/json")
+const Glob = require("@formats/glob")
 const ReadmeTemplate = require("./readmeTemplate")
-
-local CONFIG_ROOT = "config/branches"
-local CONTENT_ROOT = "content/docs/repository"
-local OUTPUT_ROOT = "build/github/branches"
 
 local BranchBuilder = {}
 BranchBuilder.__index = BranchBuilder
 
 export type BranchBuilder = setmetatable<{}, typeof(BranchBuilder)>
+
+const CONFIG_ROOT = "config/branches"
+const CONTENT_ROOT = "content/docs/repository"
+const OUTPUT_ROOT = "build/github/branches"
 
 --- Create a regular output directory without following symbolic links.
 local function ensureDirectory(path: string): ()
@@ -39,6 +40,7 @@ end
 local function copySource(patterns: { string }, branchRoot: string, recordPath: string): number
 	local copied = 0
 	local seen: { [string]: boolean } = {}
+	-- Reject unsafe globs before copying any branch content.
 	for _, pattern in patterns do
 		if pattern == "" or pattern:sub(1, 1) == "/" or pattern:find("\\", 1, true) then
 			error(`{recordPath}: source entries must be safe repository-relative globs`, 0)
@@ -120,6 +122,7 @@ local function overlayTemplates(
 	readme: ReadmeTemplate.Context
 ): number
 	local copied = 0
+	-- Overlay only descendants of the selected template root.
 	for _, source in Glob.Find(`{sourceRoot}/**`) do
 		if source == sourceRoot then
 			continue
@@ -139,11 +142,6 @@ local function overlayTemplates(
 	return copied
 end
 
---- Construct an independent generated-branch builder.
-function BranchBuilder.new(): BranchBuilder
-	return setmetatable({}, BranchBuilder)
-end
-
 --- Stage each configured branch using its declared source globs and authored documents.
 function BranchBuilder.Run(_: BranchBuilder): ()
 	if not (Fs.exists(CONTENT_ROOT) and Fs.type(CONTENT_ROOT) == "dir") then
@@ -152,6 +150,7 @@ function BranchBuilder.Run(_: BranchBuilder): ()
 
 	local outputMetadata = (if Fs.exists(OUTPUT_ROOT) then Fs.type(OUTPUT_ROOT) else nil)
 
+	-- Never replace a symbolic link or an unexpected output object.
 	if outputMetadata == "link" then
 		error(`refusing to replace a symlink: {OUTPUT_ROOT}`, 0)
 	elseif outputMetadata == "dir" then
@@ -160,6 +159,7 @@ function BranchBuilder.Run(_: BranchBuilder): ()
 		error(`expected a directory at {OUTPUT_ROOT}`, 0)
 	end
 
+	-- Recreate the staging directories after validating the previous output.
 	ensureDirectory("build")
 	ensureDirectory("build/github")
 	ensureDirectory(OUTPUT_ROOT)
@@ -173,6 +173,7 @@ function BranchBuilder.Run(_: BranchBuilder): ()
 	end
 	local readme = ReadmeTemplate.Resolve()
 
+	-- Validate each branch record before copying its declared content.
 	for _, path in records do
 		if (if Fs.exists(path) then Fs.type(path) else nil) ~= "file" then
 			error(`{path}: branch record must be a regular file`, 0)
@@ -182,18 +183,15 @@ function BranchBuilder.Run(_: BranchBuilder): ()
 			error(`{path}: branch record filename must end in .toml`, 0)
 		end
 		validateBranch(name, path)
-		local configuration = Toml.decode(Fs.readFileToString(path))
-		if type(configuration) ~= "table" or type(configuration.branch) ~= "table" then
-			error(`{path}: expected a [branch] table`, 0)
-		end
-		local value = configuration.branch
+		const configuration = Json.record(Toml.decode(Fs.readFileToString(path)))
+		const value = Json.record(configuration.branch)
 		if type(value.source) ~= "table" then
 			error(`{path}: branch requires a source glob array`, 0)
 		end
 		local branchRoot = `{OUTPUT_ROOT}/{name}`
 		ensureDirectory(branchRoot)
 		local sources: { string } = {}
-		for _, source in value.source :: { unknown } do
+		for _, source in value.source do
 			if type(source) ~= "string" then error(`{path}: source globs must be strings`, 0) end
 			table.insert(sources, source)
 		end
@@ -206,9 +204,16 @@ function BranchBuilder.Run(_: BranchBuilder): ()
 		print(`Built repository branch {name} with {copied} files`)
 	end
 
+	-- An empty branch catalog is a valid no-op, not a missing build.
 	if branchCount == 0 then
 		print(`No repository branches are configured under {CONFIG_ROOT}`)
 	end
 end
+
+--- Construct an independent generated-branch builder.
+function BranchBuilder.new(): BranchBuilder
+	return setmetatable({}, BranchBuilder)
+end
+
 
 return BranchBuilder
