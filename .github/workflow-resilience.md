@@ -22,7 +22,7 @@ Run the resilience and existing publication journal/summary tests in ordinary CI
 
 ## Live diagnostics
 
-PR review reconciles the entire current diagnostic inventory on each completed CI revision. Native inline comments cover added and visible context lines; unchanged files and lines outside the diff are linked in rolling PR comments. Stale or duplicate bot-only review comments are deleted, including previously resolved threads. Human discussions are retained. Missing/incomplete reports cannot clear old findings. Accepted-source commit-comment publication is retired; normal check annotations and artifacts remain. The PR blocking policy is unchanged. Legacy historical commit comments are not mass-deleted by this change.
+PR review reconciles the entire current diagnostic inventory on each completed CI revision. Native inline comments cover added and visible context lines; native file-level threads cover other findings in changed files; findings in unchanged files remain in CI reports and the quality gate, rather than PR conversation comments. Legacy marked rolling comments are removed after complete successful publication. Stale or duplicate bot-only review comments are deleted, including previously resolved threads. Human discussions are retained. Missing/incomplete reports cannot clear old findings. Accepted-source commit-comment publication is retired; normal check annotations and artifacts remain. The PR blocking policy is unchanged. Legacy historical commit comments are not mass-deleted by this change.
 
 ## Required completion and publication rehearsal
 

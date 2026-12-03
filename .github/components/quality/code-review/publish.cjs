@@ -1,7 +1,6 @@
 "use strict";
 
 const { execFileSync } = require("node:child_process");
-const { createHash } = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 const Live = require("./live-findings.cjs");
@@ -42,10 +41,10 @@ function signature(file, line, body) {
 
 function reconcile(desired, threads, complete, files, appSlug = "") {
   const remaining = new Map(desired);
-  const wanted = new Map([...desired].map(([key, item]) => [signature(item.path, item.line, item.body), key]));
+  const wanted = new Map([...desired].map(([key, item]) => [signature(item.path, item.line ?? null, item.body), key]));
   const covered = new Set();
   const remove = [];
-
+  
 
   // Prefer existing human discussions, then unresolved bot-only threads.
   const ordered = [...threads].sort((a, b) =>
@@ -54,9 +53,10 @@ function reconcile(desired, threads, complete, files, appSlug = "") {
   for (const thread of ordered) {
     if (!owned(thread, appSlug)) continue;
     const root = thread.comments.nodes[0];
-    const key = !thread.isOutdated && Number.isInteger(thread.line) && thread.diffSide === "RIGHT"
-      ? wanted.get(signature(thread.path, thread.line, root.body)) : undefined;
-    if (key && !covered.has(key) && (!thread.isResolved || thread.comments.totalCount>1)) {
+    const fileLevel = thread.subjectType === "FILE";
+    const key = !thread.isOutdated && (fileLevel || (Number.isInteger(thread.line) && thread.diffSide === "RIGHT"))
+      ? wanted.get(signature(thread.path, fileLevel ? null : thread.line, root.body)) : undefined;
+    if (key && !covered.has(key) && !thread.isResolved) {
       covered.add(key);
       remaining.delete(key);
       continue;
@@ -79,7 +79,7 @@ function reviewThreads(repository, pr) {
     repository(owner:$owner,name:$name) { pullRequest(number:$number) {
       reviewThreads(first:100,after:$cursor) {
         pageInfo { hasNextPage endCursor }
-        nodes { id isResolved isOutdated path line diffSide
+        nodes { id isResolved isOutdated path line diffSide subjectType
           comments(first:1) { totalCount nodes { databaseId body author { __typename login } } } }
       }
     } }
@@ -162,9 +162,25 @@ function main(env = process.env) {
   if (!/^[a-z0-9][a-z0-9-]*$/i.test(appSlug)) throw new Error("Missing authenticated review App identity");
   const plan = reconcile(desired, reviewThreads(repository, pr), complete, files, appSlug);
   console.log("Review reconciliation: "+desired.size+" inline findings, "+outside.length+" outside diff, "+plan.remove.length+" stale bot-only threads; complete: "+complete);
-  // Publish the replacement inventory before deleting old diagnostics. Never clear
-  // anything based on a partial/failed scan. Human discussions are not deleted.
-  if(complete)syncPages(repository,pr,Live.pages(outside,repository,sha),appSlug,isCurrent,env);
+  // Do not publish partial file inventories or retire existing findings.
+  if(!complete)throw Error("Incomplete diagnostic or PR file inventory");
+  const lineComments = plan.comments.filter(item => item.subject_type !== "file");
+  const fileComments = plan.comments.filter(item => item.subject_type === "file");
+  submitReviews(lineComments, isCurrent, comments => {
+    gh(["api", "--method", "POST", endpoint + "/reviews", "--input", "-"], JSON.stringify({
+      commit_id: sha,
+      event: "COMMENT",
+      body: "Code Review. See CI artifacts for the full report.",
+      comments,
+    }));
+  });
+  for(const comment of fileComments){
+    if(!isCurrent())return;
+    gh(["api","--method","POST",endpoint+"/comments","--input","-"],JSON.stringify({...comment,commit_id:sha}));
+  }
+  // Unchanged files remain in the CI reports and quality gate. Retire only
+  // legacy marked conversation pages after successful native publication.
+  syncPages(repository,pr,[],appSlug,isCurrent,env);
   for(const id of plan.remove){
     if(!isCurrent())return;
     const current=graphql(`query($id:ID!) { node(id:$id) {
@@ -176,14 +192,6 @@ function main(env = process.env) {
     if(!isCurrent())return;
     deleteComment("repos/"+repository+"/pulls/comments",root.databaseId,legacy?env.GH_READ_TOKEN:env.GH_TOKEN);
   }
-  submitReviews(plan.comments, isCurrent, comments => {
-    gh(["api", "--method", "POST", endpoint + "/reviews", "--input", "-"], JSON.stringify({
-      commit_id: sha,
-      event: "COMMENT",
-      body: "Code Review. See CI artifacts for the full report.",
-      comments,
-    }));
-  });
 }
 
 function submitReviews(comments, isCurrent, submit) {
