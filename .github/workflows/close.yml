@@ -1,76 +1,14 @@
 name: Close Pull Request
 run-name: "Close PR #${{ github.event.pull_request.number }}"
 on:
-  pull_request_target:
+  pull_request:
     types: [closed]
     branches: [source]
 permissions: {}
-env:
-  CLOUDFLARE_PAGES_PROJECT: ${{ vars.CLOUDFLARE_PAGES_PROJECT }}
 jobs:
-  retire:
-    name: retire preview
-    concurrency:
-      group: ci-pr-${{ github.event.pull_request.number }}
-      queue: max
-      cancel-in-progress: false
+  closure:
+    name: Record pull request closure
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: read
-      pull-requests: write
-    environment:
-      name: ci-preview-cloudflare
-      deployment: false
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
-        with:
-          node-version: '24'
-      - name: create repository-scoped feedback App token
-        id: app
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
-        with:
-          client-id: ${{ vars.APP_CLIENT_ID || vars.APP_ID }}
-          private-key: ${{ secrets.APP_PRIVATE_KEY }}
-          permission-pull-requests: write
-      - uses: Kooraseru-Hub/CI-Packages/packages/documentation/preview@ce2256585575cad6d1d807b8d4291036097e2687
-        with:
-          mode: retire
-          config: config/targets.toml
-        env:
-          GH_TOKEN: ${{ steps.app.outputs.token }}
-          PREVIEW_APP_SLUG: ${{ steps.app.outputs.app-slug }}
-          GH_LEGACY_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          REQUEST_SHA: ${{ github.event.pull_request.head.sha }}
-          CI_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_PAGES_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-  report:
-    name: execution report
-    if: ${{ always() }}
-    needs: retire
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      actions: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
-        with:
-          node-version: '24'
-      - name: load shared reporting package
-        run: node dependencies/packages/core/dependencyLoader/index.ts --only tools.reporting
-      - name: render execution report
-        env:
-          REPORT_RESULTS: ${{ toJSON(needs) }}
-          REPORT_CONFIG: config/reports/close.json
-          GH_TOKEN: ${{ github.token }}
-        run: node .github/components/quality/reporting/execution.cjs
+      - run: echo 'Pull request closed. The trusted preview workflow verifies its identity.'
