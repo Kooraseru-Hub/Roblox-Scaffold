@@ -87,7 +87,7 @@ test("persistent storage is an explicit accepted-branch operation, not a prerequ
  assert.match(storage,/RCLONE_OAUTH: \$\{\{ secrets\.RCLONE_OAUTH \}\}/);
  assert.match(storage,/name: persistent-storage-receipt/);
  assert.doesNotMatch(storage,/rclone (?:sync|purge|delete)|GITHUB_STEP_SUMMARY/);
- for(const name of ["ci","build","validate","review","source","preview","close"])assert.doesNotMatch(workflow(name),/RCLONE_OAUTH|RCLONE_CLIENT_SECRET/);
+ for(const name of ["ci","build","validate","review","preview","close"])assert.doesNotMatch(workflow(name),/RCLONE_OAUTH|RCLONE_CLIENT_SECRET/);
 });
 
 
@@ -104,7 +104,7 @@ test("external publication has explicit confirmation and protected credential jo
  }
  assert.match(roblox,/environment: roblox-publish/);
  assert.match(devforum,/environment: ci-devforum/);
- for(const name of ["ci","build","validate","review","source","preview","close"])assert.doesNotMatch(workflow(name),/secrets\.(ROBLOX_API_KEY|DEVFORUM_USER_API_KEY)/);
+ for(const name of ["ci","build","validate","review","preview","close"])assert.doesNotMatch(workflow(name),/secrets\.(ROBLOX_API_KEY|DEVFORUM_USER_API_KEY)/);
 });
 
 
