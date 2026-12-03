@@ -1,6 +1,10 @@
 name: Validate
 on:
   workflow_call:
+    outputs:
+      verified:
+        description: Every required leaf job completed successfully
+        value: ${{ jobs.completion.outputs.verified }}
 permissions:
   contents: read
 jobs:
@@ -22,7 +26,13 @@ jobs:
           node .github/components/quality/setup/publicationConfig.cjs
           node --test .github/components/quality/setup/publicationConfig.test.cjs
       - name: verify workflow dependency lock
-        run: node dependencies/packages/core/dependencyLoader/index.ts --exec tools.actionsLock --verify-local
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node dependencies/packages/core/dependencyLoader/index.ts --exec tools.actionsLock --verify-local
+          node dependencies/packages/core/dependencyLoader/index.ts --exec tools.actionsLock --verify
+          node .github/components/quality/workflows/contracts.cjs
       - name: independent tooling tests
         run: |
           node --test .github/components/quality/code-review/summary.test.cjs .github/components/quality/reporting/execution.test.cjs .github/components/governance/branches/build/readmeInventory.test.cjs
@@ -30,7 +40,7 @@ jobs:
           node --test dependencies/packages/core/dependencyLoader/*.test.ts
           node --test dependencies/packages/editor/editorIntegration/*.test.cjs dependencies/packages/editor/mcpServer/*.test.cjs
           node --test dependencies/packages/checks/ruleLinter/policy.test.cjs
-          node --test .github/components/quality/rules-audit/audit.test.cjs .github/components/quality/code-review/review.test.cjs .github/components/quality/workflows/hosts.test.cjs
+          node --test .github/components/quality/rules-audit/audit.test.cjs .github/components/quality/code-review/review.test.cjs .github/components/quality/workflows/hosts.test.cjs .github/components/quality/workflows/contracts.test.cjs
           node dependencies/packages/checks/testSuites/run.cjs
           node --test tests/ci/shared-credentials.test.cjs .github/components/distribution/external/external.test.cjs
           node --test .github/components/quality/setup/readiness.test.cjs .github/components/quality/template-updates/version.test.cjs
@@ -80,3 +90,19 @@ jobs:
         with:
           name: rules-audit-findings
           path: build/rules-audit
+  completion:
+    name: verify every required job
+    if: ${{ always() }}
+    needs: [configuration, code-review, rules-audit]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      verified: ${{ steps.verify.outputs.verified }}
+    steps:
+      - id: verify
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          set -euo pipefail
+          jq -e 'length == 3 and all(.[]; .result == "success")' <<< "$RESULTS"
+          echo "verified=true" >> "$GITHUB_OUTPUT"

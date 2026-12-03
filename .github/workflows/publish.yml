@@ -8,6 +8,14 @@ on:
         type: choice
         options: [rehearse, releases, branches, pages, storage, roblox, devforum]
         default: rehearse
+      revision:
+        description: Exact current source commit SHA (required for every live target)
+        type: string
+        default: ''
+      confirm_publication:
+        description: Authorize live releases, branches, Pages or storage
+        type: boolean
+        default: false
       record:
         description: Optional external publication record basename (auto-select one enabled record)
         type: string
@@ -23,7 +31,8 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: publish-${{ github.ref }}
+  group: production-publication
+  queue: max
   cancel-in-progress: false
 jobs:
   validate:
@@ -48,11 +57,35 @@ jobs:
       - name: check required results
         env:
           RESULTS: ${{ toJSON(needs) }}
-        run: jq -e 'all(.[]; .result == "success")' <<< "$RESULTS"
+        run: jq -e 'length == 2 and all(.[]; .result == "success" and .outputs.verified == "true")' <<< "$RESULTS"
+  authorize:
+    name: authorize publication
+    needs: required
+    if: inputs.target != 'rehearse' && (inputs.confirm_publication || inputs.confirm_external)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: verify current authorized source before mutation
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AUTHORIZED_SHA: ${{ inputs.revision }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          [[ "$AUTHORIZED_SHA" =~ ^[a-f0-9]{40}$ && "$AUTHORIZED_SHA" == "$GITHUB_SHA" ]]
+          [[ "$GITHUB_REF" == "refs/heads/$DEFAULT_BRANCH" ]]
+          current="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$DEFAULT_BRANCH" --jq .object.sha)"
+          if [[ "$current" != "$AUTHORIZED_SHA" ]]; then
+            echo "::error::Publication authorization is stale. Review the current source and dispatch again."
+            exit 1
+          fi
   github:
     name: GitHub
-    needs: required
-    if: github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch && contains(fromJSON('["releases","branches","pages"]'), inputs.target)
+    needs: authorize
+    if: github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch && inputs.confirm_publication && contains(fromJSON('["releases","branches","pages"]'), inputs.target)
     uses: ./.github/workflows/github.yml
     permissions:
       contents: write
@@ -60,10 +93,12 @@ jobs:
       id-token: write
     with:
       target: ${{ inputs.target }}
+      revision: ${{ inputs.revision }}
+      confirmed: ${{ inputs.confirm_publication }}
   storage:
     name: archive persistent artifacts
-    needs: required
-    if: github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch && inputs.target == 'storage'
+    needs: authorize
+    if: github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch && inputs.target == 'storage' && inputs.confirm_publication
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -107,6 +142,21 @@ jobs:
           set -euo pipefail
           jq -n --arg repository "$GITHUB_REPOSITORY" --arg sha "$GITHUB_SHA" --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" '{repository:$repository,commit:$sha,run:$run,attempt:$attempt}' > build/storage-input/metadata.json
           tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -czf "$RUNNER_TEMP/project-artifacts.tar.gz" -C build/storage-input .
+      - name: verify current authorized source before mutation
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AUTHORIZED_SHA: ${{ inputs.revision }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          [[ "$AUTHORIZED_SHA" =~ ^[a-f0-9]{40}$ && "$AUTHORIZED_SHA" == "$GITHUB_SHA" ]]
+          [[ "$GITHUB_REF" == "refs/heads/$DEFAULT_BRANCH" ]]
+          current="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$DEFAULT_BRANCH" --jq .object.sha)"
+          if [[ "$current" != "$AUTHORIZED_SHA" ]]; then
+            echo "::error::Publication authorization is stale. Review the current source and dispatch again."
+            exit 1
+          fi
       - name: archive and verify persistent copy
         env:
           RCLONE_OAUTH: ${{ secrets.RCLONE_OAUTH }}
@@ -165,7 +215,7 @@ jobs:
           if-no-files-found: error
   roblox:
     name: publish adopted Roblox model
-    needs: [required, external-rehearsal]
+    needs: [required, authorize, external-rehearsal]
     if: github.ref_name == github.event.repository.default_branch && inputs.target == 'roblox' && inputs.confirm_external
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -191,6 +241,21 @@ jobs:
           if ! command -v rclone >/dev/null; then sudo apt-get update && sudo apt-get install -y --no-install-recommends rclone; fi
       - name: resolve organization storage policy
         run: node build/external-packages/packages/storage/storage.cjs resolve > "$RUNNER_TEMP/storage-policy.json"
+      - name: verify current authorized source before mutation
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AUTHORIZED_SHA: ${{ inputs.revision }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          [[ "$AUTHORIZED_SHA" =~ ^[a-f0-9]{40}$ && "$AUTHORIZED_SHA" == "$GITHUB_SHA" ]]
+          [[ "$GITHUB_REF" == "refs/heads/$DEFAULT_BRANCH" ]]
+          current="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$DEFAULT_BRANCH" --jq .object.sha)"
+          if [[ "$current" != "$AUTHORIZED_SHA" ]]; then
+            echo "::error::Publication authorization is stale. Review the current source and dispatch again."
+            exit 1
+          fi
       - name: publish and verify model receipt
         env:
           GH_TOKEN: ${{ github.token }}
@@ -214,7 +279,7 @@ jobs:
           if-no-files-found: warn
   devforum:
     name: publish existing DevForum first post
-    needs: [required, external-rehearsal]
+    needs: [required, authorize, external-rehearsal]
     if: github.ref_name == github.event.repository.default_branch && inputs.target == 'devforum' && inputs.confirm_external
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -235,6 +300,21 @@ jobs:
           ref: 1ac0212c661c6eaba610404e9bae1ad0db88b65b
           path: build/external-packages
           persist-credentials: false
+      - name: verify current authorized source before mutation
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AUTHORIZED_SHA: ${{ inputs.revision }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          [[ "$AUTHORIZED_SHA" =~ ^[a-f0-9]{40}$ && "$AUTHORIZED_SHA" == "$GITHUB_SHA" ]]
+          [[ "$GITHUB_REF" == "refs/heads/$DEFAULT_BRANCH" ]]
+          current="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$DEFAULT_BRANCH" --jq .object.sha)"
+          if [[ "$current" != "$AUTHORIZED_SHA" ]]; then
+            echo "::error::Publication authorization is stale. Review the current source and dispatch again."
+            exit 1
+          fi
       - name: publish and verify approved post
         env:
           GH_TOKEN: ${{ github.token }}
@@ -255,7 +335,7 @@ jobs:
   report:
     name: execution report
     if: ${{ always() }}
-    needs: [validate, build, required, github, storage, external-rehearsal, roblox, devforum]
+    needs: [validate, build, required, authorize, github, storage, external-rehearsal, roblox, devforum, publication-required]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -276,3 +356,34 @@ jobs:
           REPORT_CONFIG: config/reports/publish.json
           GH_TOKEN: ${{ github.token }}
         run: node .github/components/quality/reporting/execution.cjs
+  publication-required:
+    name: Publication Required
+    if: ${{ always() }}
+    needs: [required, authorize, github, storage, external-rehearsal, roblox, devforum]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          RESULTS: ${{ toJSON(needs) }}
+          TARGET: ${{ inputs.target }}
+          CONFIRMED: ${{ inputs.confirm_publication }}
+          EXTERNAL: ${{ inputs.confirm_external }}
+        run: |
+          set -euo pipefail
+          selected=(required)
+          case "$TARGET" in
+            rehearse) ;;
+            releases|branches|pages) [[ "$CONFIRMED" == true ]]; selected+=(authorize github);;
+            storage) [[ "$CONFIRMED" == true ]]; selected+=(authorize storage);;
+            roblox|devforum)
+              selected+=(external-rehearsal)
+              if [[ "$EXTERNAL" == true ]]; then selected+=(authorize "$TARGET"); fi
+              ;;
+            *) exit 1;;
+          esac
+          for job in "${selected[@]}"; do
+            jq -e --arg job "$job" '.[$job].result == "success"' <<< "$RESULTS" || { echo "::error::Required publication job $job did not succeed"; exit 1; }
+          done
+          if [[ "$TARGET" == releases || "$TARGET" == branches || "$TARGET" == pages ]]; then
+            jq -e '.github.outputs.verified == "true"' <<< "$RESULTS"
+          fi

@@ -2,9 +2,13 @@ name: CI
 run-name: "PR #${{ github.event.pull_request.number }} - ${{ github.event.pull_request.title }}"
 on:
   pull_request:
+    types: [opened, reopened, synchronize, ready_for_review, converted_to_draft]
   workflow_call:
 permissions:
   contents: read
+concurrency:
+  group: ci-validation-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   validate:
     name: Validate
@@ -25,24 +29,32 @@ jobs:
       contents: read
       actions: read
     steps:
+      - name: check required results
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: jq -e 'length == 2 and all(.[]; .result == "success" and .outputs.verified == "true")' <<< "$RESULTS"
+  report:
+    name: execution report
+    needs: [validate, build, required]
+    if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        if: github.event_name == 'pull_request'
         with:
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
-        if: github.event_name == 'pull_request'
         with:
           node-version: '24'
       - name: load shared reporting package
-        if: github.event_name == 'pull_request'
         run: node dependencies/packages/core/dependencyLoader/index.ts --only tools.reporting
       - name: render execution report
-        if: github.event_name == 'pull_request'
         env:
           REPORT_RESULTS: ${{ toJSON(needs) }}
           REPORT_CONFIG: config/reports/ci.json
           GH_TOKEN: ${{ github.token }}
         run: node .github/components/quality/reporting/execution.cjs
-      - env:
-          RESULTS: ${{ toJSON(needs) }}
-        run: jq -e 'all(.[]; .result == "success")' <<< "$RESULTS"
