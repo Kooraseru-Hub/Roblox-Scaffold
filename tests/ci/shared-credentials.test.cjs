@@ -47,7 +47,7 @@ test("the workflow entry points match the four lifecycles",()=>{
  const files=fs.readdirSync(path.join(root,".github/workflows")).filter(x=>x.endsWith(".yml"));
  const entrypoints=files.filter(x=>/^  (push|pull_request|pull_request_target|workflow_run|release|workflow_dispatch):/m.test(workflow(x.slice(0,-4))));
  assert.deepEqual(entrypoints,["ci.yml","manual.yml","review.yml","source.yml"]);
- for(const name of ["validate","build","github","maintenance","preview","publish"]){
+ for(const name of ["validate","build","github","maintenance","preview","publish","benchmark-access"]){
   assert.match(workflow(name),/^  workflow_call:/m);
  }
  for(const name of ["validate","build"])assert.doesNotMatch(workflow(name),/secrets\.(APP_PRIVATE_KEY|CLOUDFLARE_PAGES_API_TOKEN)/);
@@ -56,7 +56,7 @@ test("the workflow entry points match the four lifecycles",()=>{
  assert.match(ci,/name: CI Required/);
  assert.match(ci,/name: Code Warnings/);
  assert.doesNotMatch(ci,/pull_request_target:|secrets\./);
- assert.match(review,/workflows: \[CI, PR-Update, Pull Request, Benchmark Review Signal\]/);
+ assert.match(review,/workflows: \[CI, PR-Update, Pull Request\]/);
  assert.match(review,/resolve\.cjs closed/);
  assert.match(review,/REQUEST_SHA: \$\{\{ needs\.resolve-closure\.outputs\.sha \}\}/);
  assert.match(review,/ref: \$\{\{ github\.sha \}\}/);
