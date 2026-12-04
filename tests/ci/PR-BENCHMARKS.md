@@ -24,3 +24,9 @@ Commit a `config/pr-benchmark.json` on accepted source. These are example IDs, n
 - Run an even number of pairs (4–16). Each task runs both revisions on the same Roblox worker and engine. Each side starts with a fresh module tree and workload module, and base-first/head-first orders alternate. Measure actual cold/warm behavior inside the harness. Keep it independent of persistent or shared game state. Results reject an engine change across tasks and incomplete pairs; they show per-order ratios so a direction flip is visible. They are not a performance threshold or merge verdict.
 
 The run summary shows median paired ratios and both order groups. The artifact retains raw samples and exact revisions. Existing App-owned PR summaries get one link for the current pair. A new base or head invalidates that link on the next summary refresh; publishing to a stale pair is rejected. No public chart host is required.
+
+## Automatic PR comparisons
+
+After Pull Request CI completes successfully, PR Follow-up automatically queues a paired measurement for a current, open, non-draft same-repository PR that changes the configured benchmark source. Both `CI Required` and `Code Warnings` must be green. Duplicate requests for the same base/head pair are ignored. The manual control remains available for deliberate retries and other measurements.
+
+Create `roblox-pr-benchmark` with required reviewers and default-branch-only deployments. Make the benchmark key available to that protected environment. Leave `roblox-test` unchanged for Source and manual runs. A green PR queues the run; it does not approve it. The measurement checks the exact revisions and records a human environment approval before accessing the Roblox key. With no required reviewers, no automatic run is queued. Unconfigured Scaffold consumers, forks, documentation-only changes, and stale revisions do not start an automatic cloud task.

@@ -8,6 +8,12 @@ on:
       revision:
         type: string
         required: true
+      ci_run:
+        type: string
+        default: ''
+      base_revision:
+        type: string
+        default: ''
       confirm_private_destination:
         type: boolean
         default: false
@@ -22,6 +28,8 @@ env:
   BENCHMARK_HEAD: ${{ inputs.revision }}
   BENCHMARK_BASE: ${{ github.sha }}
   CI_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+  BENCHMARK_CI_RUN: ${{ inputs.ci_run }}
+  BENCHMARK_APPROVED_BASE: ${{ inputs.base_revision }}
 jobs:
   admission:
     name: Authorize exact benchmark pair
@@ -61,12 +69,13 @@ jobs:
     if: needs.admission.outputs.enabled == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    environment: roblox-test
+    environment: ${{ inputs.ci_run != '' && 'roblox-pr-benchmark' || 'roblox-test' }}
     concurrency:
       group: roblox-cloud-benchmark
       queue: max
       cancel-in-progress: false
     permissions:
+      actions: read
       contents: read
       pull-requests: read
     steps:
@@ -92,6 +101,11 @@ jobs:
           bash .github/components/quality/benchmark/current.sh
           git fetch --no-tags origin "refs/pull/$BENCHMARK_PR/head"
           test "$(git rev-parse FETCH_HEAD)" = "$BENCHMARK_HEAD"
+      - name: Require reviewed deployment and still-current green CI for automatic requests
+        if: inputs.ci_run != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/components/quality/benchmark/auto.cjs approve
       - name: Run the trusted paired harness in the private benchmark place
         env:
           ROBLOX_TEST_API_KEY: ${{ secrets.ROBLOX_API_KEY }}

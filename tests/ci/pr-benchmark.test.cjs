@@ -83,7 +83,7 @@ test("private credentials are scoped to an accepted-source manual dispatch", () 
     assert.match(bench,/test "\$GITHUB_REF" = "refs\/heads\/\$CI_DEFAULT_BRANCH"/);
     assert.match(bench,/if: needs\.admission\.outputs\.enabled == 'true'/);
     const measure=bench.split("\n  measure:")[1].split("\n  feedback:")[0];
-    assert.match(measure,/environment: roblox-test/);
+    assert.match(measure,/environment: .*roblox-pr-benchmark.*roblox-test/);
     assert.match(measure,/git fetch --no-tags origin "refs\/pull\/\$BENCHMARK_PR\/head"/);
     assert.doesNotMatch(measure,/git (checkout|switch)|APP_PRIVATE_KEY/);
     assert.doesNotMatch(bench.split("\n  feedback:")[1],/ROBLOX_API_KEY/);
