@@ -76,3 +76,10 @@ test("real Luau rehearsal catches the deliberately slower implementation in both
     }
     assert.equal(P.verdict(trials,{seconds:5}).state,"regression");
 });
+
+
+test("a one-shot probe uses an explicit private place version without enrolling the template",()=>{
+ assert.deepEqual(B.probeTarget("101:202:3"),{destination:{universeId:"101",placeId:"202"},placeVersion:"3"});
+ for(const target of ["101:202", "101:202:0", "101:202:-3", "101:202:latest", "https://example.com:202:3"])
+    assert.throws(()=>B.probeTarget(target), /Expected private probe target/);
+});

@@ -136,6 +136,13 @@ function report(result) {
     ].join("\n");
 }
 
+function probeTarget(input) {
+    const parts = typeof input === "string" ? input.split(":") : [];
+    if (parts.length !== 3 || !parts.every(v => match(NUMBER, v)))
+        throw Error("Expected private probe target as Universe ID:root Place ID:saved Version");
+    const [universeId, placeId, placeVersion] = parts;
+    return {destination:{universeId,placeId},placeVersion};
+}
 function rehearsalModel(encode) {
     const fixtureRoot="tests/ci/fixtures/paired-rehearsal";
     const module=(name,source)=>({name,source,children:new Map()});
@@ -165,6 +172,11 @@ async function rehearse(settings,root,env) {
 
 async function main(env = process.env) {
     if (process.argv[2] === "configured") {
+        if (env.BENCHMARK_PROBE_ONLY === "true") {
+            probeTarget(env.BENCHMARK_PROBE_TARGET);
+            fs.appendFileSync(env.GITHUB_OUTPUT,"enabled=true\n");
+            return;
+        }
         if (!fs.existsSync(CONFIG)) {
             console.log("No PR benchmark configured; ordinary pull request validation remains available.");
             return;
@@ -173,13 +185,16 @@ async function main(env = process.env) {
         fs.appendFileSync(env.GITHUB_OUTPUT,"enabled=true\n");
         return;
     }
-    const settings = config(JSON.parse(fs.readFileSync(CONFIG,"utf8")));
     const {BENCHMARK_BASE:base,BENCHMARK_HEAD:head,BENCHMARK_PR:pr} = env;
     if (env.GITHUB_EVENT_NAME !== "workflow_dispatch" || env.GITHUB_REF !== "refs/heads/"+env.CI_DEFAULT_BRANCH
         || env.GITHUB_SHA !== base || git("rev-parse","HEAD").toString().trim() !== base)
         throw Error("Expected reviewed benchmark from accepted source");
     const root = path.resolve("build/ci-packages/packages");
-    if(process.argv[2]==="probe")return rehearse(settings,root,env);
+    if(process.argv[2]==="probe"){
+        if(env.BENCHMARK_PROBE_ONLY!=="true")throw Error("Expected an explicit probe-only dispatch");
+        return rehearse(probeTarget(env.BENCHMARK_PROBE_TARGET),root,env);
+    }
+    const settings = config(JSON.parse(fs.readFileSync(CONFIG,"utf8")));
     if(!match(NUMBER,pr))throw Error("Expected an exact PR to measure");
     const restricted=Boolean(env.BENCHMARK_CI_RUN)||env.BENCHMARK_EXTRA==="true"||fs.existsSync(Policy.FILE);
     let policy;
@@ -203,4 +218,4 @@ async function main(env = process.env) {
 }
 
 if (require.main === module) main().catch(error => { console.error(error.message); process.exitCode = 1; });
-module.exports = {config,order,script,parse,model,paired,summarize,report,rehearsalModel};
+module.exports = {config,order,script,parse,model,paired,summarize,report,rehearsalModel,probeTarget};

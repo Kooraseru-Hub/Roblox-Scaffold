@@ -32,6 +32,9 @@ on:
       preview_branch:
         description: Branch name for preview or retirement
         type: string
+      probe_target:
+        description: Probe only, private Universe ID:root Place ID:saved Version
+        type: string
       benchmark_extra:
         description: Approve one extra four-pair batch for the exact reviewed PR
         type: boolean
@@ -127,6 +130,7 @@ jobs:
       ci_run: ${{ inputs.ci_run }}
       extra: ${{ inputs.benchmark_extra }}
       probe_only: ${{ inputs.target == 'pr-benchmark-probe' }}
+      probe_target: ${{ inputs.probe_target }}
       base_revision: ${{ inputs.benchmark_base }}
       confirm_private_destination: ${{ inputs.confirm_external }}
     secrets:

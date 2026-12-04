@@ -17,6 +17,9 @@ on:
       extra:
         type: boolean
         default: false
+      probe_target:
+        type: string
+        default: ''
       probe_only:
         type: boolean
         default: false
@@ -34,6 +37,8 @@ env:
   BENCHMARK_HEAD: ${{ inputs.revision }}
   BENCHMARK_BASE: ${{ github.sha }}
   CI_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+  BENCHMARK_PROBE_ONLY: ${{ inputs.probe_only }}
+  BENCHMARK_PROBE_TARGET: ${{ inputs.probe_target }}
   BENCHMARK_EXTRA: ${{ inputs.extra }}
   BENCHMARK_CI_RUN: ${{ inputs.ci_run }}
   BENCHMARK_APPROVED_BASE: ${{ inputs.base_revision }}
