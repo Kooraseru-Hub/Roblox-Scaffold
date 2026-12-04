@@ -35,6 +35,27 @@ jobs:
     uses: ./.github/workflows/build.yml
     permissions:
       contents: read
+  paired-luau:
+    if: github.event.action != 'closed'
+    name: Paired Luau benchmark
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24'
+      - run: node dependencies/packages/core/dependencyLoader/index.ts --only luau.lute
+      - name: Compare the exact base and head in credential-free containers
+        env:
+          BENCHMARK_BASE: ${{ github.event.pull_request.base.sha }}
+          BENCHMARK_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: node .github/components/quality/benchmark/pr-luau.cjs
   warnings:
     name: Code Warnings
     if: ${{ always() && github.event.action != 'closed' }}

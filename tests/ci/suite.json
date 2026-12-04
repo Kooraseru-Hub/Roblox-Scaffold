@@ -41,6 +41,11 @@
       "entry": "auto-pr-benchmark.test.cjs",
       "timeoutSeconds": 60
     },
+    "pr-luau": {
+      "runtime": "node",
+      "entry": "pr-luau.test.cjs",
+      "timeoutSeconds": 60
+    },
     "benchmark-budget": {
       "runtime": "node",
       "entry": "benchmark-budget.test.cjs",
