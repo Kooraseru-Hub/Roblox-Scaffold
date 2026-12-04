@@ -79,24 +79,20 @@ test("automation cannot substitute a green CI result for human Roblox environmen
 });
 
 
-test("the Manual repair caller can load review.yml while automatic dispatch stays on trusted CI follow-up",()=>{
+test("Scaffold automatic and manual entry points use the same keyless benchmark check",()=>{
     const fs=require("node:fs");
     const manual=fs.readFileSync(".github/workflows/manual.yml","utf8");
     const review=fs.readFileSync(".github/workflows/review.yml","utf8");
-    const repair=manual.split("\n  repair:\n")[1].split("\n  benchmark:\n")[0];
-    const queue=review.split("\n  queue-benchmark:\n")[1].split("\n  preview:\n")[0];
-    assert.match(repair,/uses: .\/\.github\/workflows\/review\.yml/);
-    assert.match(repair,/actions: write/);
-    assert.match(queue,/github\.event_name == 'workflow_run'/);
-    assert.match(queue,/pull_request_review.*benchmark-review-signal\.yml/);
-    assert.doesNotMatch(queue,/secrets\.PR_BENCHMARK_TEAM_TOKEN/);
-    assert.doesNotMatch(queue,/pull_request_target|secrets\.ROBLOX_API_KEY/);
-    const signal=fs.readFileSync(".github/workflows/benchmark-review-signal.yml","utf8");
-    assert.match(signal,/pull_request_review:/);
-    assert.match(signal,/permissions: \{\}/);
-    assert.doesNotMatch(signal,/checkout|secrets\./);
-    assert.match(queue,/ref: \$\{\{ github\.sha \}\}/);
-    assert.match(queue,/actions: write/);
+    const gate=fs.readFileSync(".github/workflows/benchmark-access.yml","utf8");
+    for (const workflow of [manual, review]) {
+        const access=workflow.split("\n  benchmark-access:\n")[1].split(/\n  [a-z][a-z-]*:/)[0];
+        assert.match(access,/uses: \.\/\.github\/workflows\/benchmark-access\.yml/);
+        assert.doesNotMatch(access,/actions: write|secrets|environment/);
+    }
+    assert.match(review,/needs\.resolve\.outputs\.run/);
+    assert.doesNotMatch(review,/queue-benchmark|Benchmark Review Signal/);
+    assert.match(gate,/GH_TOKEN: \$\{\{ github\.token \}\}/);
+    assert.doesNotMatch(gate,/secrets:|environment:/);
 });
 
 test("reviewed mode queues from normal exact-head approval without a second environment review",()=>{
