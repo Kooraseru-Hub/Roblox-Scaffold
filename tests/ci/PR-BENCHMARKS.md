@@ -30,3 +30,26 @@ The run summary shows median paired ratios and both order groups. The artifact r
 After Pull Request CI completes successfully, PR Follow-up automatically queues a paired measurement for a current, open, non-draft same-repository PR that changes the configured benchmark source. Both `CI Required` and `Code Warnings` must be green. Duplicate requests for the same base/head pair are ignored. The manual control remains available for deliberate retries and other measurements.
 
 Create `roblox-pr-benchmark` with required reviewers and default-branch-only deployments. Make the benchmark key available to that protected environment. Leave `roblox-test` unchanged for Source and manual runs. A green PR queues the run; it does not approve it. The measurement checks the exact revisions and records a human environment approval before accessing the Roblox key. With no required reviewers, no automatic run is queued. Unconfigured Scaffold consumers, forks, documentation-only changes, and stale revisions do not start an automatic cloud task.
+
+## Budgeted sandbox prototype
+
+Scaffold's own CI runs a real, credential-free Luau rehearsal. The reference and intentionally slower implementation return the same checksum. Four pairs alternate which variant goes first, and the regression threshold must catch the deliberately slower variant. This does **not** validate Roblox's sandbox.
+
+Before opting in, configure the private benchmark place and enable Script Capabilities for its saved version. Run **Manual → pr-benchmark-probe** with `confirm_external`. This uploads only the checked-in trusted fixtures as temporary inputs; it does not read a PR, change saved versions, or require a budget ledger. It checks the capability boundary inside each task and confirms the intentional slowdown. Do not enable automation or port this policy to consumers if the live probe fails.
+
+To opt in after the live probe, create a dedicated open issue with this exact first line in its body: `<!-- scaffold-benchmark-ledger:v1 -->`. Do not edit or delete bot reservation comments. Add `config/pr-benchmark-policy.json` to accepted source:
+
+```json
+{
+  "version": 1,
+  "ledgerIssue": 42,
+  "dailyPairs": 40,
+  "thresholds": { "encode.ns_per_call": 1.10 }
+}
+```
+
+- One automatic four-pair batch per PR, across all heads, reruns, cancellations, and failures. The GitHub bot records and confirms the reservation **before** requesting Roblox work. Every cloud batch uses the same repository-wide queue. The daily cap counts all reserved pairs in UTC; no reservations are refunded.
+- For another four-pair batch, a maintainer uses **Manual → pr-benchmark** with the current exact head, `confirm_external`, and `benchmark_extra`. Two extra batches at most per head. Extra batches still use the same repository daily cap and capability limits. The existing private environment approval for automatic dispatches remains in place during the prototype.
+- The PR's code is only packed from the configured `source` subtree. The workload and policy come from accepted source. Each variant is parented into its own sandboxed folder with only the Basic capability; the preflight canary checks for access to its own subtree, denial of outside-instance lookup, and denied network-secret and persistent-storage APIs without reading a real secret or writing data. If the expected enforcement isn't observed, the candidate does not start.
+- The trusted runner emits a **Paired Benchmark** status on the exact PR head. Every measured ratio at or below its configured maximum is a pass. Every ratio above it is a regression for that metric. Mixed ratios, missing data, and no verified run do not produce green. Thresholds assume smaller values are better. This prototype doesn't install a branch ruleset: before making the status globally required, account for docs-only PRs and require an up-to-date base.
+- The sandbox blocks the tested capabilities at runtime. It does not prove that static source text contains no forbidden calls, nor reliably report a forbidden call caught inside candidate code. Keep the destination disposable, store no real data or secrets there, and keep forks out during the prototype.

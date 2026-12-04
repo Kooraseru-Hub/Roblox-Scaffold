@@ -2,6 +2,8 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const {execFileSync} = require("node:child_process");
+const Policy = require("./policy.cjs");
+const Sandbox = require("./sandbox.cjs");
 const SHA = /^[a-f0-9]{40}$/;
 const NUMBER = /^[1-9][0-9]{0,19}$/;
 const METRIC = /^[a-z][a-z0-9_.-]{0,39}$/;
@@ -28,7 +30,7 @@ function config(data) {
 
 function order(index) { return index % 2 === 1 ? ["base","head"] : ["head","base"]; }
 
-function script(index) {
+function script(index, restricted=false) {
     if (!Number.isInteger(index) || index < 1 || index > 16) throw Error("Invalid paired trial");
     const [first,second] = order(index);
     return [
@@ -37,24 +39,29 @@ function script(index) {
         'assert(#roots == 1 and roots[1].Name == "ScaffoldPairedBenchmark")',
         'local root = roots[1]',
         'local storage = game:GetService("ServerStorage")',
+        ...(restricted ? Sandbox.setup : []),
         'local result = {trial = '+index+', engine = version(), samples = {}}',
         'for _, side in {"'+first+'", "'+second+'"} do',
         '  local fixture = root:FindFirstChild(side)',
         '  assert(fixture and fixture:IsA("Folder"))',
+        ...(restricted ? Sandbox.contain : []),
         '  fixture.Parent = storage',
+        ...(restricted ? Sandbox.verify : []),
         '  result.samples[#result.samples + 1] = {side = side, metrics = require(fixture.Harness).Run(fixture.Subject, '+index+')}',
         '  fixture:Destroy()',
         'end',
+        ...(restricted ? ['result.sandbox = "verified"'] : []),
         'print("'+PREFIX+'" .. game:GetService("HttpService"):JSONEncode(result))',
         'root:Destroy()',
+        ...(restricted ? ['sentinel:Destroy()'] : []),
     ].join("\n");
 }
 
-function parse(lines, index, metrics) {
+function parse(lines, index, metrics, restricted=false) {
     const records = lines.filter(line => typeof line === "string" && line.startsWith(PREFIX));
     if (records.length !== 1 || records[0].length > 16384) throw Error("Expected exactly one paired result for trial "+index);
     const v = JSON.parse(records[0].slice(PREFIX.length));
-    if (!exact(v, ["trial","engine","samples"]) || v.trial !== index || !match(/^[0-9A-Za-z._-]{1,100}$/,v.engine)
+    if (!exact(v, restricted ? ["trial","engine","samples","sandbox"] : ["trial","engine","samples"]) || (restricted&&v.sandbox!=="verified") || v.trial !== index || !match(/^[0-9A-Za-z._-]{1,100}$/,v.engine)
         || !Array.isArray(v.samples) || v.samples.length !== 2 || v.samples.some((row,i) =>
             !exact(row,["side","metrics"]) || row.side !== order(index)[i] || !exact(row.metrics,metrics)
             || Object.values(row.metrics).some(x => typeof x !== "number" || !Number.isFinite(x) || x <= 0)))
@@ -62,7 +69,7 @@ function parse(lines, index, metrics) {
     return v;
 }
 
-function model(settings,base,head,{encode,readTree}) {
+function model(settings,base,head,{encode,readTree},restricted=false) {
     if (!match(SHA,base) || !match(SHA,head) || base === head) throw Error("Expected distinct exact source revisions");
     for (const revision of [base,head]) {
         const files = git("ls-tree","-r","-z",revision,"--",settings.source).toString().split("\0").filter(Boolean);
@@ -75,6 +82,7 @@ function model(settings,base,head,{encode,readTree}) {
     const harness = () => ({name:"Harness",source,children:new Map()});
     const fixture = (name,revision) => ({name,children:new Map([
         ["Harness",harness()],["Subject",readTree(revision,settings.source,"Subject")],
+        ...(restricted ? [["SandboxProbe",{name:"SandboxProbe",source:Sandbox.probe,children:new Map()}]] : []),
     ])});
     return encode({name:"ScaffoldPairedBenchmark",children:new Map([["base",fixture("base",base)],["head",fixture("head",head)]])});
 }
@@ -100,10 +108,10 @@ function summarize(trials, metrics) {
     });
 }
 
-async function paired(session, bytes, settings) {
+async function paired(session, bytes, settings, restricted=false) {
     const trials = [];
     for (let i=1; i<=settings.pairs; i++) {
-        const result = parse(await session.runTask(bytes,script(i)),i,settings.metrics);
+        const result = parse(await session.runTask(bytes,script(i,restricted)),i,settings.metrics,restricted);
         if (trials.length && result.engine !== trials[0].engine) throw Error("Roblox engine version changed between paired tasks");
         trials.push(result);
     }
@@ -123,9 +131,36 @@ function report(result) {
         "| --- | ---: | ---: | ---: | :---: |",
         ...result.metrics.map(m => "| "+m.metric+" | "+ratio(m.ratio)+" | "+ratio(m.baseFirst)+" | "+ratio(m.headFirst)+" | "+(m.orderSensitive?"Yes":"No")+" |"),
         "",
-        "1× means no change. This is a measurement, not a regression verdict.",
+        result.verdict ? "**Regression check: "+result.verdict.state+".**" : "1× means no change. This is a measurement, not a regression verdict.",
         "",
     ].join("\n");
+}
+
+function rehearsalModel(encode) {
+    const fixtureRoot="tests/ci/fixtures/paired-rehearsal";
+    const module=(name,source)=>({name,source,children:new Map()});
+    const fixture=(name,file)=>({name,children:new Map([
+        ["Subject",module("Subject",fs.readFileSync(path.join(fixtureRoot,file)))],
+        ["Harness",module("Harness",fs.readFileSync(path.join(fixtureRoot,"Harness.luau")))],
+        ["SandboxProbe",module("SandboxProbe",Sandbox.probe)],
+    ])});
+    return encode({name:"ScaffoldPairedBenchmark",children:new Map([
+        ["base",fixture("base","Baseline.luau")],["head",fixture("head","Slow.luau")],
+    ])});
+}
+async function rehearse(settings,root,env) {
+    const {encode}=require(path.join(root,"roblox/model.cjs"));
+    const {openBinary}=require(path.join(root,"benchmark/binary.cjs"));
+    const session=await openBinary({destination:settings.destination,version:settings.placeVersion,maxTasks:4,timeoutMs:20*60000});
+    const result=await paired(session,rehearsalModel(encode),{pairs:4,metrics:["seconds"]},true);
+    result.verdict=Policy.verdict(result.trials,{seconds:5});
+    fs.mkdirSync(OUTPUT,{recursive:true});
+    fs.writeFileSync(path.join(OUTPUT,"sandbox-rehearsal.json"),JSON.stringify(result,null,2)+"\n",{flag:"wx"});
+    const expected=result.verdict.state==="regression";
+    fs.appendFileSync(env.GITHUB_STEP_SUMMARY, "## Trusted benchmark rehearsal\n\n"+(expected ?
+        "Roblox enforced the canary boundaries and the intentional slowdown was detected." :
+        "The intentional slowdown was not detected reliably.")+"\n");
+    if(!expected)throw Error("Trusted rehearsal did not detect its intentional slowdown");
 }
 
 async function main(env = process.env) {
@@ -141,13 +176,26 @@ async function main(env = process.env) {
     const settings = config(JSON.parse(fs.readFileSync(CONFIG,"utf8")));
     const {BENCHMARK_BASE:base,BENCHMARK_HEAD:head,BENCHMARK_PR:pr} = env;
     if (env.GITHUB_EVENT_NAME !== "workflow_dispatch" || env.GITHUB_REF !== "refs/heads/"+env.CI_DEFAULT_BRANCH
-        || env.GITHUB_SHA !== base || git("rev-parse","HEAD").toString().trim() !== base || !match(NUMBER,pr))
+        || env.GITHUB_SHA !== base || git("rev-parse","HEAD").toString().trim() !== base)
         throw Error("Expected reviewed benchmark from accepted source");
     const root = path.resolve("build/ci-packages/packages");
-    const bytes = model(settings,base,head,require(path.join(root,"roblox/model.cjs")));
+    if(process.argv[2]==="probe")return rehearse(settings,root,env);
+    if(!match(NUMBER,pr))throw Error("Expected an exact PR to measure");
+    const restricted=Boolean(env.BENCHMARK_CI_RUN)||env.BENCHMARK_EXTRA==="true"||fs.existsSync(Policy.FILE);
+    let policy;
+    if(restricted){
+        policy=Policy.config(JSON.parse(fs.readFileSync(Policy.FILE,"utf8")));
+        if(!exact(policy.thresholds,settings.metrics))throw Error("Regression thresholds must cover every configured metric");
+        const reservation=JSON.parse(fs.readFileSync(path.join(OUTPUT,"reservation.json"),"utf8"));
+        if(reservation.pr!==pr||reservation.base!==base||reservation.head!==head||reservation.run!==env.GITHUB_RUN_ID||reservation.pairs!==4)
+            throw Error("Missing verified quota for this comparison");
+        settings.pairs=reservation.pairs;
+    }
+    const bytes = model(settings,base,head,require(path.join(root,"roblox/model.cjs")),restricted);
     const {openBinary} = require(path.join(root,"benchmark/binary.cjs"));
     const session = await openBinary({destination:settings.destination,version:settings.placeVersion,maxTasks:settings.pairs,timeoutMs:51*60000});
-    const result = {version:1,base,head,pr,repository:env.GITHUB_REPOSITORY,run:env.GITHUB_RUN_ID,started:session.started,...await paired(session,bytes,settings)};
+    const result = {version:1,base,head,pr,repository:env.GITHUB_REPOSITORY,run:env.GITHUB_RUN_ID,started:session.started,...await paired(session,bytes,settings,restricted)};
+    if(policy)result.verdict=Policy.verdict(result.trials,policy.thresholds);
     fs.mkdirSync(OUTPUT,{recursive:true});
     fs.writeFileSync(path.join(OUTPUT,"result.json"),JSON.stringify(result,null,2)+"\n",{flag:"wx"});
     fs.writeFileSync(path.join(OUTPUT,"comparison.md"),report(result),{flag:"wx"});
@@ -155,4 +203,4 @@ async function main(env = process.env) {
 }
 
 if (require.main === module) main().catch(error => { console.error(error.message); process.exitCode = 1; });
-module.exports = {config,order,script,parse,model,paired,summarize,report};
+module.exports = {config,order,script,parse,model,paired,summarize,report,rehearsalModel};
