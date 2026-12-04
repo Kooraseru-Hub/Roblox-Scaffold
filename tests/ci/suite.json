@@ -30,6 +30,11 @@
       "runtime": "node",
       "entry": "roblox-build.test.cjs",
       "timeoutSeconds": 60
+    },
+    "pr-benchmark": {
+      "runtime": "node",
+      "entry": "pr-benchmark.test.cjs",
+      "timeoutSeconds": 60
     }
   }
 }
