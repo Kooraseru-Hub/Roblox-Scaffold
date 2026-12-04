@@ -25,7 +25,16 @@ Commit a `config/pr-benchmark.json` on accepted source. These are example IDs, n
 
 The run summary shows median paired ratios and both order groups. The artifact retains raw samples and exact revisions. Existing App-owned PR summaries get one link for the current pair. A new base or head invalidates that link on the next summary refresh; publishing to a stale pair is rejected. No public chart host is required.
 
-## Automatic PR comparisons
+## Automatic Scaffold example benchmark
+
+Ordinary Pull Request CI automatically compares the exact base and head versions of
+`source/Example.luau` when the workload or its runner changes. It uses six pairs
+on the same GitHub-hosted VM, alternating order and running each sample in a fresh
+network-disabled, read-only container without credentials. Look for **Paired Luau
+benchmark** in the PR run summary. Timing is advisory. This is standalone Luau,
+not Roblox Engine performance; it needs no Roblox settings, API key, or approval.
+
+## Credentialed Roblox PR comparisons
 
 After Pull Request CI completes successfully, PR Follow-up automatically queues a paired measurement for a current, open, non-draft same-repository PR that changes the configured benchmark source. Both `CI Required` and `Code Warnings` must be green. Duplicate requests for the same base/head pair are ignored. The manual control remains available for deliberate retries and other measurements.
 
@@ -35,7 +44,7 @@ Create `roblox-pr-benchmark` with required reviewers and default-branch-only dep
 
 Scaffold's own CI runs a real, credential-free Luau rehearsal. The reference and intentionally slower implementation return the same checksum. Four pairs alternate which variant goes first, and the regression threshold must catch the deliberately slower variant. This does **not** validate Roblox's sandbox.
 
-Before opting in, configure the private benchmark place and enable Script Capabilities for its saved version. Run **Manual → pr-benchmark-probe** with `confirm_external` and `probe_target` set to `Universe ID:root Place ID:saved Version` (for example `101:202:3`). This one-shot probe needs no checked-in destination or PR benchmark enrollment. It uploads only the checked-in trusted fixtures as temporary inputs; it does not read a PR, change saved versions, or require a budget ledger. It checks the capability boundary inside each task and confirms the intentional slowdown. Do not enable automation or port this policy to consumers if the live probe fails.
+Before opting in, configure the private benchmark place and enable Script Capabilities for its saved version. Run **Manual → pr-benchmark-probe** with `confirm_external` and `probe_target` set to `Universe ID:root Place ID:saved Version` (for example `101:202:3`). This one-shot probe needs no checked-in destination or PR benchmark enrollment. It uploads only the checked-in trusted fixtures as temporary inputs; it does not read a PR, change saved versions, or require a budget ledger. It checks the capability boundary inside each task and confirms the intentional slowdown. Do not enable automatic Roblox tasks or port this policy to consumers if the live probe fails.
 
 To opt in after the live probe, create a dedicated open issue with this exact first line in its body: `<!-- scaffold-benchmark-ledger:v1 -->`. Do not edit or delete bot reservation comments. Add `config/pr-benchmark-policy.json` to accepted source:
 
