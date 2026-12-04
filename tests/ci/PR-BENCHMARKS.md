@@ -42,23 +42,33 @@ Create `roblox-pr-benchmark` with required reviewers and default-branch-only dep
 
 ## Automatic Roblox runs after ordinary PR review
 
-Set `"trust": "reviewed-pr"` and `"reviewTeam": "review"` in the accepted-source
-budget policy. Only active, direct members of that organization team can authorize
-engine PR runs. Green CI is still required for automatic requests.
+Set `"trust": "repository-role"` in the accepted-source budget policy. The
+workflow uses GitHub's effective repository role, with its built-in token.
+Team names do not grant benchmark permission.
 
-- A team member's own same-repository PR runs automatically when that member
-  initiated CI for the exact current head.
-- Others' same-repository PRs need a team member's normal approval of that head.
-  The workflow wakes on both CI success and review, so their order does not matter.
-- A team member with repository write access can use **Manual → pr-benchmark** for an
-  explicitly reviewed head, or run the trusted probe. Only team members can rerun
-  manual requests. Other Manual targets are unchanged.
+- **Automatic: Triage or higher.** Green CI and either an eligible author who
+  initiated exact-head CI on their own same-repository PR, or an eligible review
+  on that exact head. Read or unknown role blocks. CI and review can arrive in
+  either order. A Triage reviewer can submit a **Comment** review containing only
+  `/benchmark approve` on the exact commit. It does not count as merge approval.
+  Intake reports whether it will continue or why it did not dispatch.
+- **Manual: Write or higher.** This includes trusted probe dispatches and
+  reruns. Use **Manual → pr-benchmark** and specify the exact reviewed head.
+  Other Manual targets are unchanged.
+- **Actions and tooling changes are not benchmarked pre-merge.** PRs touching
+  `.github/`, `config/`, `dependencies/`, or root `CODEOWNERS` wait until the
+  changes are accepted. The runner also checks the immutable Git diff just before
+  using the Roblox key. Accepted source supplies all credentialed workflow code.
 
-Add `PR_BENCHMARK_TEAM_TOKEN` as a GitHub Actions secret with the organization's
-**Members: read** permission. The trusted workflow checks direct membership
-before dispatch and again before calling Roblox. Missing access fails closed.
-The token is not passed into the benchmark or to pull request CI. Existing
-protection on `roblox-test` is respected; keep it limited to accepted source.
+In the `roblox-test` environment, select **Selected branches and tags**, add one
+**Branch** rule for the literal default branch (`source` in Scaffold), and set
+`ROBLOX_API_KEY` as an environment secret, not as a repository-wide secret. Leave
+required environment reviewers off if no second approval is wanted. The role
+gate refuses to dispatch when it cannot verify the branch restriction.
+
+For branch protection, use
+required code-owner review for workflow and tooling files and protect CODEOWNERS
+itself. That protects the merge; it does not make proposed workflow code trusted.
 
 This runs the approved code with ordinary Roblox permissions, not a sandbox.
 Use a dedicated private benchmark universe with no production data, assets, secrets,

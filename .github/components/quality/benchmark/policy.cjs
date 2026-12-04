@@ -13,8 +13,7 @@ const permission=x=>["admin","maintain","write"].includes(x?.permission);
 function config(x){
     const ledger=Object.hasOwn(x||{},"ledgerCommit")?"ledgerCommit":"ledgerIssue";
     const fields=["version",ledger,"dailyPairs","thresholds"];
-    const reviewed=x?.trust==="reviewed-pr"&&exact(x,[...fields,"trust","reviewTeam"])&&
-        typeof x.reviewTeam==="string"&&/^[a-z0-9](?:[a-z0-9-]{0,98}[a-z0-9])?$/.test(x.reviewTeam);
+    const reviewed=x?.trust==="repository-role"&&exact(x,[...fields,"trust"]);
     if(!(exact(x,fields)||reviewed)||x.version!==1
         ||(ledger==="ledgerCommit"?typeof x.ledgerCommit!=="string"||!SHA.test(x.ledgerCommit):!Number.isSafeInteger(x.ledgerIssue)||x.ledgerIssue<1)
         ||!Number.isInteger(x.dailyPairs)||x.dailyPairs<4||x.dailyPairs>128||!x.thresholds||Array.isArray(x.thresholds)||typeof x.thresholds!=="object"||
@@ -24,7 +23,7 @@ function config(x){
     return x;
 }
 const local=()=>fs.existsSync(FILE)?config(JSON.parse(fs.readFileSync(FILE,"utf8"))):null;
-const mode=()=>local()?.trust==="reviewed-pr"?"reviewed-pr":"sandbox";
+const mode=()=>local()?.trust==="repository-role"?"repository-role":"sandbox";
 const owned=c=>c?.user?.type==="Bot"&&c.user.login==="github-actions[bot]"&&typeof c.body==="string"&&c.body.startsWith(MARK);
 function row(x){
     if(!exact(x,["pr","base","head","run","day","pairs","extra"])||![x.pr,x.run].every(s=>typeof s==="string"&&ID.test(s))||

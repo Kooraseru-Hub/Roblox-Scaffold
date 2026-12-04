@@ -3,10 +3,9 @@ const {test}=require("node:test");
 const assert=require("node:assert/strict");
 const B=require("../../.github/components/quality/benchmark/auto.cjs");
 const c={repo:"owner/repo",branch:"source",base:"a".repeat(40),head:"b".repeat(40),pr:"42",ci:"100"};
-const memberTeam=()=>new Set([7]);
 const maintainer={type:"User",login:"maintainer",id:7};
 const approved={id:1,state:"APPROVED",user:maintainer,commit_id:c.head,submitted_at:"2026-12-04T00:00:00Z"};
-const pull={number:42,user:{id:8},state:"open",draft:false,base:{ref:"source",repo:{full_name:c.repo},sha:c.base},
+const pull={number:42,changed_files:1,user:{id:8},state:"open",draft:false,base:{ref:"source",repo:{full_name:c.repo},sha:c.base},
     head:{ref:"feature",repo:{full_name:c.repo},sha:c.head}};
 const run={id:100,path:".github/workflows/ci.yml",event:"pull_request",status:"completed",conclusion:"success",head_sha:c.head,
     head_branch:"feature",head_repository:{full_name:c.repo},pull_requests:[],display_title:"PR #42 · synchronize",run_attempt:2};
@@ -21,9 +20,13 @@ function fake(values={}) {
         if(path.includes("/workflows/ci.yml/runs?"))return {workflow_runs:values.ciRuns||[values.run||run]};
         if(path.endsWith("/reviews?per_page=100"))return [values.reviews||[]];
         if(path.endsWith("/collaborators/maintainer/permission"))
-            return {permission:values.permission||"maintain",user:{id:7}};
+            return {role_name:values.roleName||"triage",permission:"read",user:{id:7}};
         if(path.endsWith("/files?per_page=100"))return [values.files||[{filename:"source/Example.luau"}]];
         if(path.includes("/manual.yml/runs?"))return {workflow_runs:values.runs||[]};
+        if(path.endsWith("/environments/roblox-test"))
+            return {name:"roblox-test",deployment_branch_policy:{custom_branch_policies:true}};
+        if(path.endsWith("/roblox-test/deployment-branch-policies?per_page=100"))
+            return [{branch_policies:values.branches||[{type:"branch",name:"source"}]}];
         if(path.endsWith("/environments?per_page=100"))return [{environments:values.environments||[
             {name:"roblox-pr-benchmark",protection_rules:[{type:"required_reviewers",reviewers:[{type:"User"}]}]},
         ]}];
@@ -86,7 +89,7 @@ test("the Manual repair caller can load review.yml while automatic dispatch stay
     assert.match(repair,/actions: write/);
     assert.match(queue,/github\.event_name == 'workflow_run'/);
     assert.match(queue,/pull_request_review.*benchmark-review-signal\.yml/);
-    assert.match(queue,/secrets\.PR_BENCHMARK_TEAM_TOKEN/);
+    assert.doesNotMatch(queue,/secrets\.PR_BENCHMARK_TEAM_TOKEN/);
     assert.doesNotMatch(queue,/pull_request_target|secrets\.ROBLOX_API_KEY/);
     const signal=fs.readFileSync(".github/workflows/benchmark-review-signal.yml","utf8");
     assert.match(signal,/pull_request_review:/);
@@ -98,13 +101,13 @@ test("the Manual repair caller can load review.yml while automatic dispatch stay
 
 test("reviewed mode queues from normal exact-head approval without a second environment review",()=>{
     const f=fake({reviews:[approved],environments:[]});
-    assert.match(B.dispatch(c,f.api,"source/Example.luau","confirm_external","reviewed-pr",memberTeam),/exact PR head was approved/);
+    assert.match(B.dispatch(c,f.api,"source/Example.luau","confirm_external","repository-role"),/exact PR head was approved/);
     assert.equal(f.writes.length,1);
     assert.equal(f.writes[0].body.inputs.revision,c.head);
     assert.equal(f.writes[0].body.inputs.benchmark_base,c.base);
 });
 
-test("stale, dismissed, changed, author, bot and non-team reviews cannot authorize engine execution",()=>{
+test("stale, dismissed, changed, author, bot and below-Triage reviews cannot authorize engine execution",()=>{
     for(const values of [
         {reviews:[]},
         {reviews:[{...approved,commit_id:"d".repeat(40)}]},
@@ -116,25 +119,25 @@ test("stale, dismissed, changed, author, bot and non-team reviews cannot authori
         {reviews:[approved],jobs:[jobs[0]]},
     ]){
         const f=fake(values);
-        B.dispatch(c,f.api,"source/Example.luau","confirm_external","reviewed-pr",memberTeam);
+        B.dispatch(c,f.api,"source/Example.luau","confirm_external","repository-role");
         assert.equal(f.writes.length,0);
     }
 });
 
 test("the trusted review follow-up handles approval arriving after CI, but does not retry a spent pair",()=>{
     const f=fake({reviews:[approved],environments:[]});
-    assert.match(B.afterReview(c,f.api,"source/Example.luau","confirm_external",memberTeam),/exact PR head/);
+    assert.match(B.afterReview(c,f.api,"source/Example.luau","confirm_external"),/exact PR head/);
     assert.equal(f.writes.length,1);
     const spent=fake({reviews:[approved],runs:[{head_sha:c.base,display_title:B.title(c.pr,c.head),conclusion:"failure"}]});
-    B.afterReview(c,spent.api,"source/Example.luau","confirm_external",memberTeam);
+    B.afterReview(c,spent.api,"source/Example.luau","confirm_external");
     assert.equal(spent.writes.length,0);
 });
 
-test("only a current team member opening or pushing their own exact head can use the author lane",()=>{
+test("only a Triage-or-higher author opening or pushing their own exact head can use the author lane",()=>{
     const own={...pull,user:maintainer};
     const signedEvent={...run,actor:maintainer};
     const good=fake({pull:own,run:signedEvent});
-    B.dispatch(c,good.api,"source/Example.luau","confirm_external","reviewed-pr",memberTeam);
+    B.dispatch(c,good.api,"source/Example.luau","confirm_external","repository-role");
     assert.equal(good.writes.length,1);
     for(const values of [
         {pull:own,run:{...run,actor:{...maintainer,id:8},triggering_actor:maintainer}},
@@ -143,37 +146,78 @@ test("only a current team member opening or pushing their own exact head can use
         {pull:own,run:{...run,actor:{...maintainer,type:"Bot"}}},
     ]){
         const f=fake(values);
-        B.dispatch(c,f.api,"source/Example.luau","confirm_external","reviewed-pr",memberTeam);
+        B.dispatch(c,f.api,"source/Example.luau","confirm_external","repository-role");
         assert.equal(f.writes.length,0);
     }
 });
 
-test("team authority reads exact direct user membership, not inherited members, bots, or changed slugs",()=>{
-    const f=(method,path,body,all)=>{
-        assert.equal(method,"GET"); assert.equal(path,"orgs/owner/teams/review/members?per_page=100"); assert.equal(all,true);
-        return [[{...maintainer,role:"member",inherited:false},{...maintainer,id:8,role:"maintainer",inherited:true}],
-            [{...maintainer,id:9,type:"Bot",role:"member",inherited:false},{...maintainer,id:10,role:"member"}]];
-    };
-    assert.deepEqual([...B.teamMembers(c.repo,"review",f)],[7]);
-    assert.throws(()=>B.teamMembers(c.repo,"../review",f),/valid accepted-source/);
-    assert.throws(()=>B.teamMembers(c.repo,"review",()=>({error:"unavailable"})),/Invalid benchmark/);
+test("effective role_name, not the lossy legacy permission or team, controls admission",()=>{
+    for(const [role,triage,write] of [
+        ["read",false,false],["triage",true,false],["write",true,true],
+        ["maintain",true,true],["admin",true,true],["custom",false,false],["none",false,false],
+    ]){
+        const f=fake({roleName:role}), allowed=B.roleLookup(c.repo,f.api);
+        assert.equal(allowed(maintainer,"triage"),triage,role);
+        assert.equal(allowed(maintainer,"write"),write,role);
+    }
+    assert.equal(B.roleLookup(c.repo,()=>{throw Error("no access");})(maintainer,"triage"),false);
+    assert.equal(B.roleLookup(c.repo,()=>({role_name:"admin",user:{id:8}}))(maintainer,"triage"),false);
 });
 
-test("manual runs require current team membership of both the original and rerun actor",()=>{
+test("manual runs require Write of both original and rerun actor",()=>{
     const manual={event:"workflow_dispatch",path:".github/workflows/manual.yml",head_sha:c.base,
         head_branch:c.branch,head_repository:{full_name:c.repo},actor:maintainer,run_attempt:1};
-    assert.equal(B.manualApproval(manual,c,memberTeam()),true);
-    assert.equal(B.manualApproval({...manual,run_attempt:2,triggering_actor:{...maintainer,id:8}},c,memberTeam()),false);
-    assert.equal(B.manualApproval({...manual,run_attempt:2,triggering_actor:maintainer},c,memberTeam()),true);
-    assert.equal(B.manualApproval({...manual,run_attempt:2},c,memberTeam()),false);
-    assert.equal(B.manualApproval({...manual,head_sha:c.head},c,memberTeam()),false);
-    assert.equal(B.manualApproval(manual,c,new Set()),false);
+    const write=B.roleLookup(c.repo,fake({roleName:"write"}).api),triage=B.roleLookup(c.repo,fake().api);
+    assert.equal(B.manualApproval(manual,c,triage),false);
+    assert.equal(B.manualApproval(manual,c,write),true);
+    assert.equal(B.manualApproval({...manual,run_attempt:2,triggering_actor:{...maintainer,id:8}},c,write),false);
+    assert.equal(B.manualApproval({...manual,run_attempt:2,triggering_actor:maintainer},c,write),true);
+    assert.equal(B.manualApproval({...manual,run_attempt:2},c,write),false);
+    assert.equal(B.manualApproval({...manual,head_sha:c.head},c,write),false);
 });
 
-test("team revocation between intake and dispatch fails closed",()=>{
+test("changing Actions inputs or omitting part of the inventory blocks Roblox dispatch",()=>{
+    for(const values of [
+        {pull:{...pull,changed_files:2},files:[{filename:"source/Example.luau"},{filename:".github/workflows/ci.yml"}]},
+        {pull:{...pull,changed_files:2},files:[{filename:"source/Example.luau"},{filename:"docs/notes.txt",status:"renamed",previous_filename:"dependencies/dependencies.lock"}]},
+        {pull:{...pull,changed_files:2},files:[{filename:"source/Example.luau"}]},
+    ]){
+        const f=fake({...values,reviews:[approved]});
+        assert.match(B.dispatch(c,f.api,"source/Example.luau","confirm_external","repository-role"),/^Blocked:/);
+        assert.equal(f.writes.length,0);
+    }
+    assert.equal(B.protectedPath("config/pr-benchmark.json"),true);
+    assert.equal(B.protectedPath("source/Example.luau"),false);
+});
+
+test("a role revoked between intake and dispatch blocks the exact commit",()=>{
     const f=fake({reviews:[approved]});
     let reads=0;
-    B.dispatch(c,f.api,"source/Example.luau","confirm_external","reviewed-pr",()=>++reads===1?memberTeam():new Set());
+    const api=(method,path,...rest)=>path.endsWith("/collaborators/maintainer/permission")
+        ?{role_name:++reads===1?"triage":"read",user:{id:7}}
+        :f.api(method,path,...rest);
+    B.dispatch(c,api,"source/Example.luau","confirm_external","repository-role");
     assert.equal(reads,2);
     assert.equal(f.writes.length,0);
+});
+
+
+test("credentialed runs require an explicit default-branch-only Roblox test environment",()=>{
+    for(const branches of [[],[{type:"branch",name:"*"}],[{type:"tag",name:"source"}],
+        [{type:"branch",name:"source"},{type:"branch",name:"feature"}]]){
+        const f=fake({reviews:[approved],branches});
+        assert.match(B.dispatch(c,f.api,"source/Example.luau","confirm_external","repository-role"),/Blocked: roblox-test/);
+        assert.equal(f.writes.length,0);
+    }
+    assert.equal(B.acceptedEnvironment(c,fake().api),true);
+    assert.equal(B.acceptedEnvironment(c,()=>{throw Error("unknown policy");}),false);
+});
+
+test("Triage can allow a benchmark via a review comment tied to the exact head without a merge approval",()=>{
+    const comment={...approved,state:"COMMENTED",body:"/benchmark approve"};
+    for(const [changes,expected] of [[{},1],[{commit_id:"d".repeat(40)},0],[{body:"looks fine"},0]]){
+        const f=fake({reviews:[{...comment,...changes}],roleName:"triage"});
+        B.dispatch(c,f.api,"source/Example.luau","confirm_external","repository-role");
+        assert.equal(f.writes.length,expected);
+    }
 });

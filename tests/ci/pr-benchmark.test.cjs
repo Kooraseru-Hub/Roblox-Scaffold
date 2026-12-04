@@ -83,7 +83,7 @@ test("private credentials are scoped to an accepted-source manual dispatch", () 
     assert.match(bench,/test "\$GITHUB_REF" = "refs\/heads\/\$CI_DEFAULT_BRANCH"/);
     assert.match(bench,/if: needs\.admission\.outputs\.enabled == 'true'/);
     const measure=bench.split("\n  measure:")[1].split("\n  feedback:")[0];
-    assert.match(measure,/environment: .*outputs\.trust != 'reviewed-pr'.*roblox-pr-benchmark.*roblox-test/);
+    assert.match(measure,/environment: .*outputs\.trust != 'repository-role'.*roblox-pr-benchmark.*roblox-test/);
     const run=measure.split("Run the trusted paired harness")[1].split("Rehearse the sandbox")[0];
     assert.match(run,/auto\.cjs approve[\s\S]*unset BENCHMARK_AUTH_TOKEN[\s\S]*paired\.cjs/);
     assert.match(measure,/git fetch --no-tags origin "refs\/pull\/\$BENCHMARK_PR\/head"/);
