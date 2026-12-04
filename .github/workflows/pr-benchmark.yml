@@ -52,6 +52,7 @@ jobs:
       pull-requests: read
     outputs:
       enabled: ${{ steps.config.outputs.enabled }}
+      trust: ${{ steps.config.outputs.trust }}
     steps:
       - name: Require reviewed dispatch from accepted source
         env:
@@ -81,7 +82,7 @@ jobs:
     if: needs.admission.outputs.enabled == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    environment: ${{ inputs.ci_run != '' && 'roblox-pr-benchmark' || 'roblox-test' }}
+    environment: ${{ inputs.ci_run != '' && needs.admission.outputs.trust != 'repository-role' && 'roblox-pr-benchmark' || 'roblox-test' }}
     concurrency:
       group: roblox-cloud-benchmark
       queue: max
@@ -116,12 +117,12 @@ jobs:
           bash .github/components/quality/benchmark/current.sh
           git fetch --no-tags origin "refs/pull/$BENCHMARK_PR/head"
           test "$(git rev-parse FETCH_HEAD)" = "$BENCHMARK_HEAD"
-      - name: Require reviewed deployment and still-current green CI for automatic requests
-        if: inputs.ci_run != '' && !inputs.probe_only
+      - name: Authorize the exact automatic or manual request
         env:
           GH_TOKEN: ${{ github.token }}
         run: node .github/components/quality/benchmark/auto.cjs approve
       - name: Reserve the PR and repository cloud budget before accessing Roblox
+        id: reservation
         if: ${{ !inputs.probe_only }}
         env:
           GH_TOKEN: ${{ github.token }}
@@ -131,7 +132,13 @@ jobs:
         env:
           ROBLOX_TEST_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
           ROBLOX_TEST_CONFIRM: private-dedicated
-        run: node .github/components/quality/benchmark/paired.cjs
+          BENCHMARK_AUTH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          GH_TOKEN="$BENCHMARK_AUTH_TOKEN" bash .github/components/quality/benchmark/current.sh
+          GH_TOKEN="$BENCHMARK_AUTH_TOKEN" node .github/components/quality/benchmark/auto.cjs approve
+          unset BENCHMARK_AUTH_TOKEN
+          node .github/components/quality/benchmark/paired.cjs
       - name: Rehearse the sandbox with a trusted fixture and an intentional regression
         if: inputs.probe_only
         env:
@@ -146,7 +153,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
       - name: Report the current PR head's measured regression status
-        if: ${{ always() && !cancelled() && !inputs.probe_only && hashFiles('config/pr-benchmark-policy.json') != '' }}
+        if: ${{ always() && !cancelled() && !inputs.probe_only && steps.reservation.outcome == 'success' && hashFiles('config/pr-benchmark-policy.json') != '' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

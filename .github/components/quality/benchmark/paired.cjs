@@ -4,6 +4,7 @@ const path = require("node:path");
 const {execFileSync} = require("node:child_process");
 const Policy = require("./policy.cjs");
 const Sandbox = require("./sandbox.cjs");
+const {protectedPath} = require("./auto.cjs");
 const SHA = /^[a-f0-9]{40}$/;
 const NUMBER = /^[1-9][0-9]{0,19}$/;
 const METRIC = /^[a-z][a-z0-9_.-]{0,39}$/;
@@ -199,7 +200,7 @@ async function main(env = process.env) {
             return;
         }
         config(JSON.parse(fs.readFileSync(CONFIG,"utf8")));
-        fs.appendFileSync(env.GITHUB_OUTPUT,"enabled=true\n");
+        fs.appendFileSync(env.GITHUB_OUTPUT,"enabled=true\ntrust="+Policy.mode()+"\n");
         return;
     }
     const {BENCHMARK_BASE:base,BENCHMARK_HEAD:head,BENCHMARK_PR:pr} = env;
@@ -213,9 +214,9 @@ async function main(env = process.env) {
     }
     const settings = config(JSON.parse(fs.readFileSync(CONFIG,"utf8")));
     if(!match(NUMBER,pr))throw Error("Expected an exact PR to measure");
-    const restricted=Boolean(env.BENCHMARK_CI_RUN)||env.BENCHMARK_EXTRA==="true"||fs.existsSync(Policy.FILE);
+    const budgeted=Boolean(env.BENCHMARK_CI_RUN)||env.BENCHMARK_EXTRA==="true"||fs.existsSync(Policy.FILE);
     let policy;
-    if(restricted){
+    if(budgeted){
         policy=Policy.config(JSON.parse(fs.readFileSync(Policy.FILE,"utf8")));
         if(!exact(policy.thresholds,settings.metrics))throw Error("Regression thresholds must cover every configured metric");
         const reservation=JSON.parse(fs.readFileSync(path.join(OUTPUT,"reservation.json"),"utf8"));
@@ -223,6 +224,12 @@ async function main(env = process.env) {
             throw Error("Missing verified quota for this comparison");
         settings.pairs=reservation.pairs;
     }
+    if(policy?.trust==="repository-role"){
+        if(!match(SHA,base)||!match(SHA,head))throw Error("Expected exact benchmark commit IDs");
+        const changed=git("diff","--name-only","--no-renames","-z",base+"..."+head,"--").toString().split("\0");
+        if(changed.some(protectedPath))throw Error("PR changes to Actions inputs must be accepted before benchmarking");
+    }
+    const restricted=budgeted&&policy.trust!=="repository-role";
     const bytes = model(settings,base,head,require(path.join(root,"roblox/model.cjs")),restricted);
     const {openBinary} = require(path.join(root,"benchmark/binary.cjs"));
     const session = await openBinary({destination:settings.destination,version:settings.placeVersion,maxTasks:settings.pairs,timeoutMs:51*60000});

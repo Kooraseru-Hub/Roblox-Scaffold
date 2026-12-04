@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "trust": "repository-role",
+  "ledgerCommit": "7cae4aa23bf09b8aaa2ad551949a8462d5f36245",
+  "dailyPairs": 16,
+  "thresholds": {"example.seconds": 1.20}
+}

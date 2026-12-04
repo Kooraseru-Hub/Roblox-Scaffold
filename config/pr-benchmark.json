@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "destination": {"universeId": "10781009819", "placeId": "73177783596113"},
+  "placeVersion": "3",
+  "source": "source/Example.luau",
+  "harness": "tests/ci/fixtures/paired-example.luau",
+  "pairs": 4,
+  "metrics": ["example.seconds"]
+}

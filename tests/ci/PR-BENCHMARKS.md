@@ -40,6 +40,48 @@ After Pull Request CI completes successfully, PR Follow-up automatically queues 
 
 Create `roblox-pr-benchmark` with required reviewers and default-branch-only deployments. Make the benchmark key available to that protected environment. Leave `roblox-test` unchanged for Source and manual runs. A green PR queues the run; it does not approve it. The measurement checks the exact revisions and records a human environment approval before accessing the Roblox key. With no required reviewers, no automatic run is queued. Unconfigured Scaffold consumers, forks, documentation-only changes, and stale revisions do not start an automatic cloud task.
 
+## Automatic Roblox runs after ordinary PR review
+
+Set `"trust": "repository-role"` in the accepted-source budget policy. The
+workflow uses GitHub's effective repository role, with its built-in token.
+Team names do not grant benchmark permission.
+
+- **Automatic: Triage or higher.** Green CI and either an eligible author who
+  initiated exact-head CI on their own same-repository PR, or an eligible review
+  on that exact head. Read or unknown role blocks. CI and review can arrive in
+  either order. A Triage reviewer can submit a **Comment** review containing only
+  `/benchmark approve` on the exact commit. It does not count as merge approval.
+  Intake reports whether it will continue or why it did not dispatch.
+- **Manual: Write or higher.** This includes trusted probe dispatches and
+  reruns. Use **Manual → pr-benchmark** and specify the exact reviewed head.
+  Other Manual targets are unchanged.
+- **Actions and tooling changes are not benchmarked pre-merge.** PRs touching
+  `.github/`, `config/`, `dependencies/`, or root `CODEOWNERS` wait until the
+  changes are accepted. The runner also checks the immutable Git diff just before
+  using the Roblox key. Accepted source supplies all credentialed workflow code.
+
+In the `roblox-test` environment, select **Selected branches and tags**, add one
+**Branch** rule for the literal default branch (`source` in Scaffold), and set
+`ROBLOX_API_KEY` as an environment secret, not as a repository-wide secret. Leave
+required environment reviewers off if no second approval is wanted. The role
+gate refuses to dispatch when it cannot verify the branch restriction.
+
+For branch protection, use
+required code-owner review for workflow and tooling files and protect CODEOWNERS
+itself. That protects the merge; it does not make proposed workflow code trusted.
+
+This runs the approved code with ordinary Roblox permissions, not a sandbox.
+Use a dedicated private benchmark universe with no production data, assets, secrets,
+HTTP access, or cross-experience access. Keep its API key scoped to that universe.
+GitHub rechecks the live approval, CI, and revisions before the engine call, and
+preserves the four-pair PR cap and the repository daily cap. Forks are not eligible.
+Opt-in is repository-specific. Scaffold uses its dedicated v3 place and a quota
+ledger stored as bot-created statuses on a fixed accepted commit, since Issues is
+disabled. Other repositories can use either `ledgerCommit` or `ledgerIssue`. Don't
+move the ledger to reset quota. For Scaffold's first engine comparison, use `source/Example.luau` as the source,
+`tests/ci/fixtures/paired-example.luau` as the harness, and `example.seconds` as
+the metric and threshold key. The fixture uses the actual Roblox Instance API.
+
 ## Budgeted sandbox prototype
 
 Scaffold's own CI runs a real, credential-free Luau rehearsal. The reference and intentionally slower implementation return the same checksum. Four pairs alternate which variant goes first, and the regression threshold must catch the deliberately slower variant. This does **not** validate Roblox's sandbox.

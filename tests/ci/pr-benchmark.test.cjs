@@ -83,11 +83,23 @@ test("private credentials are scoped to an accepted-source manual dispatch", () 
     assert.match(bench,/test "\$GITHUB_REF" = "refs\/heads\/\$CI_DEFAULT_BRANCH"/);
     assert.match(bench,/if: needs\.admission\.outputs\.enabled == 'true'/);
     const measure=bench.split("\n  measure:")[1].split("\n  feedback:")[0];
-    assert.match(measure,/environment: .*roblox-pr-benchmark.*roblox-test/);
+    assert.match(measure,/environment: .*outputs\.trust != 'repository-role'.*roblox-pr-benchmark.*roblox-test/);
+    const run=measure.split("Run the trusted paired harness")[1].split("Rehearse the sandbox")[0];
+    assert.match(run,/auto\.cjs approve[\s\S]*unset BENCHMARK_AUTH_TOKEN[\s\S]*paired\.cjs/);
     assert.match(measure,/git fetch --no-tags origin "refs\/pull\/\$BENCHMARK_PR\/head"/);
     assert.doesNotMatch(measure,/git (checkout|switch)|APP_PRIVATE_KEY/);
     assert.doesNotMatch(bench.split("\n  feedback:")[1],/ROBLOX_API_KEY/);
     const gates=fs.readFileSync(".github/components/quality/benchmark/current.sh","utf8");
     assert.match(gates,/\.head\.repo\.full_name == \$repo/);
     assert.match(gates,/\.base\.sha == \$base and \.head\.sha == \$head/);
+});
+
+test("the example engine harness is checked with Roblox definitions", () => {
+    const path = require("node:path");
+    const {execFileSync} = require("node:child_process");
+    const {mountedSources} = require("../../dependencies/packages/checks/preflightChecker/robloxSources.cjs");
+    execFileSync(process.execPath, [".vscode/config/luau/generate-sourcemap.cjs"]);
+    const map = JSON.parse(fs.readFileSync("sourcemap.json", "utf8"));
+    const mounted = mountedSources(map, process.cwd());
+    assert.ok(mounted.has(path.resolve("tests/ci/fixtures/paired-example.luau")));
 });
