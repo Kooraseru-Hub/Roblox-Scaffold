@@ -67,3 +67,16 @@ test("automation cannot substitute a green CI result for human Roblox environmen
     assert.equal(B.approval([{...entry,environments:[{name:"ci-publication"}]}]),false);
     assert.equal(B.approval([{...entry,state:"rejected"}]),false);
 });
+
+
+test("the Manual repair caller can load review.yml while automatic dispatch stays workflow_run-only",()=>{
+    const fs=require("node:fs");
+    const manual=fs.readFileSync(".github/workflows/manual.yml","utf8");
+    const review=fs.readFileSync(".github/workflows/review.yml","utf8");
+    const repair=manual.split("\n  repair:\n")[1].split("\n  benchmark:\n")[0];
+    const queue=review.split("\n  queue-benchmark:\n")[1].split("\n  preview:\n")[0];
+    assert.match(repair,/uses: .\/\.github\/workflows\/review\.yml/);
+    assert.match(repair,/actions: write/);
+    assert.match(queue,/if: github\.event_name == 'workflow_run'/);
+    assert.match(queue,/actions: write/);
+});

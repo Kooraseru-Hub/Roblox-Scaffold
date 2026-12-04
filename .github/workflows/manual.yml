@@ -96,7 +96,8 @@ jobs:
     if: inputs.target == 'repair-pr-feedback'
     uses: ./.github/workflows/review.yml
     permissions:
-      actions: read
+      # GitHub validates all reusable jobs, including the workflow_run-only dispatcher.
+      actions: write
       contents: read
       pull-requests: write
     with:
