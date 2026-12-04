@@ -54,6 +54,35 @@ jobs:
           RECOVERY_PR: ${{ inputs.pr }}
           RECOVERY_RUN: ${{ inputs.ci_run }}
         run: node .github/components/quality/code-review/recover-summary.cjs
+  queue-benchmark:
+    name: Queue eligible paired PR benchmark
+    needs: resolve
+    if: github.event_name == 'workflow_run' && github.event.action == 'completed' && github.event.workflow_run.conclusion == 'success' && needs.resolve.outputs.pr != '' && github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency:
+      group: pr-benchmark-intake-${{ needs.resolve.outputs.pr }}
+      queue: max
+      cancel-in-progress: false
+    permissions:
+      actions: write
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24'
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          BENCHMARK_PR: ${{ needs.resolve.outputs.pr }}
+          BENCHMARK_HEAD: ${{ needs.resolve.outputs.sha }}
+          BENCHMARK_CI_RUN: ${{ needs.resolve.outputs.run }}
+          CI_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: node .github/components/quality/benchmark/auto.cjs dispatch
   preview:
     name: deploy preview
     needs: resolve

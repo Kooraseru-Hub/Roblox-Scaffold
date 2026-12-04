@@ -35,6 +35,11 @@
       "runtime": "node",
       "entry": "pr-benchmark.test.cjs",
       "timeoutSeconds": 60
+    },
+    "auto-pr-benchmark": {
+      "runtime": "node",
+      "entry": "auto-pr-benchmark.test.cjs",
+      "timeoutSeconds": 60
     }
   }
 }

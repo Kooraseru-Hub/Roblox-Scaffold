@@ -1,5 +1,5 @@
 name: Manual
-run-name: "Manual · ${{ inputs.target }}"
+run-name: "${{ inputs.target == 'pr-benchmark' && format('PR benchmark #{0} · {1}', inputs.pr, inputs.revision) || format('Manual · {0}', inputs.target) }}"
 on:
   workflow_dispatch:
     inputs:
@@ -31,6 +31,9 @@ on:
         default: 0
       preview_branch:
         description: Branch name for preview or retirement
+        type: string
+      benchmark_base:
+        description: Accepted base SHA for automatically queued PR benchmarks
         type: string
       ci_run:
         description: Completed PR run ID for feedback recovery
@@ -115,6 +118,8 @@ jobs:
     with:
       pr: ${{ format('{0}', inputs.pr) }}
       revision: ${{ inputs.revision }}
+      ci_run: ${{ inputs.ci_run }}
+      base_revision: ${{ inputs.benchmark_base }}
       confirm_private_destination: ${{ inputs.confirm_external }}
     secrets:
       ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
