@@ -6,7 +6,7 @@ on:
       target:
         description: Operation to run
         type: choice
-        options: [rehearse, releases, branches, pages, storage, roblox, devforum, maintenance-rehearse, labels, milestones, pr, branch, delete-pr, delete-branch, repair-pr-feedback, benchmark, pr-benchmark]
+        options: [rehearse, releases, branches, pages, storage, roblox, devforum, maintenance-rehearse, labels, milestones, pr, branch, delete-pr, delete-branch, repair-pr-feedback, benchmark, pr-benchmark, pr-benchmark-probe]
         default: rehearse
       revision:
         description: Exact current source SHA for publication, or reviewed candidate SHA for a PR benchmark
@@ -32,6 +32,13 @@ on:
       preview_branch:
         description: Branch name for preview or retirement
         type: string
+      probe_target:
+        description: Probe only, private Universe ID:root Place ID:saved Version
+        type: string
+      benchmark_extra:
+        description: Approve one extra four-pair batch for the exact reviewed PR
+        type: boolean
+        default: false
       benchmark_base:
         description: Accepted base SHA for automatically queued PR benchmarks
         type: string
@@ -109,16 +116,21 @@ jobs:
       RCLONE_OAUTH: ${{ secrets.RCLONE_OAUTH }}
       RCLONE_CLIENT_SECRET: ${{ secrets.RCLONE_CLIENT_SECRET }}
   pr-benchmark:
-    if: inputs.target == 'pr-benchmark'
+    if: inputs.target == 'pr-benchmark' || inputs.target == 'pr-benchmark-probe'
     uses: ./.github/workflows/pr-benchmark.yml
     permissions:
       actions: read
+      issues: write
+      statuses: write
       contents: read
       pull-requests: read
     with:
       pr: ${{ format('{0}', inputs.pr) }}
       revision: ${{ inputs.revision }}
       ci_run: ${{ inputs.ci_run }}
+      extra: ${{ inputs.benchmark_extra }}
+      probe_only: ${{ inputs.target == 'pr-benchmark-probe' }}
+      probe_target: ${{ inputs.probe_target }}
       base_revision: ${{ inputs.benchmark_base }}
       confirm_private_destination: ${{ inputs.confirm_external }}
     secrets:

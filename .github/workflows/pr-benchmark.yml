@@ -14,6 +14,15 @@ on:
       base_revision:
         type: string
         default: ''
+      extra:
+        type: boolean
+        default: false
+      probe_target:
+        type: string
+        default: ''
+      probe_only:
+        type: boolean
+        default: false
       confirm_private_destination:
         type: boolean
         default: false
@@ -28,6 +37,9 @@ env:
   BENCHMARK_HEAD: ${{ inputs.revision }}
   BENCHMARK_BASE: ${{ github.sha }}
   CI_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+  BENCHMARK_PROBE_ONLY: ${{ inputs.probe_only }}
+  BENCHMARK_PROBE_TARGET: ${{ inputs.probe_target }}
+  BENCHMARK_EXTRA: ${{ inputs.extra }}
   BENCHMARK_CI_RUN: ${{ inputs.ci_run }}
   BENCHMARK_APPROVED_BASE: ${{ inputs.base_revision }}
 jobs:
@@ -59,7 +71,7 @@ jobs:
         id: config
         run: node .github/components/quality/benchmark/paired.cjs configured
       - name: Verify current same-repository PR
-        if: steps.config.outputs.enabled == 'true'
+        if: steps.config.outputs.enabled == 'true' && !inputs.probe_only
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash .github/components/quality/benchmark/current.sh
@@ -76,6 +88,8 @@ jobs:
       cancel-in-progress: false
     permissions:
       actions: read
+      issues: write
+      statuses: write
       contents: read
       pull-requests: read
     steps:
@@ -94,6 +108,7 @@ jobs:
         with:
           node-version: '24'
       - name: Recheck review and fetch only candidate Git objects
+        if: ${{ !inputs.probe_only }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -102,24 +117,46 @@ jobs:
           git fetch --no-tags origin "refs/pull/$BENCHMARK_PR/head"
           test "$(git rev-parse FETCH_HEAD)" = "$BENCHMARK_HEAD"
       - name: Require reviewed deployment and still-current green CI for automatic requests
-        if: inputs.ci_run != ''
+        if: inputs.ci_run != '' && !inputs.probe_only
         env:
           GH_TOKEN: ${{ github.token }}
         run: node .github/components/quality/benchmark/auto.cjs approve
+      - name: Reserve the PR and repository cloud budget before accessing Roblox
+        if: ${{ !inputs.probe_only }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/components/quality/benchmark/policy.cjs reserve
       - name: Run the trusted paired harness in the private benchmark place
+        if: ${{ !inputs.probe_only }}
         env:
           ROBLOX_TEST_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
           ROBLOX_TEST_CONFIRM: private-dedicated
         run: node .github/components/quality/benchmark/paired.cjs
+      - name: Rehearse the sandbox with a trusted fixture and an intentional regression
+        if: inputs.probe_only
+        env:
+          ROBLOX_TEST_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
+          ROBLOX_TEST_CONFIRM: private-dedicated
+        run: node .github/components/quality/benchmark/paired.cjs probe
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: ${{ always() && !cancelled() && hashFiles('build/pr-benchmark/*.json') != '' }}
         with:
           name: pr-benchmark-comparison-${{ github.run_attempt }}
           path: build/pr-benchmark
           if-no-files-found: error
           retention-days: 14
+      - name: Report the current PR head's measured regression status
+        if: ${{ always() && !cancelled() && !inputs.probe_only && hashFiles('config/pr-benchmark-policy.json') != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          bash .github/components/quality/benchmark/current.sh
+          node .github/components/quality/benchmark/policy.cjs status
   feedback:
     name: Link the comparison from the existing PR summary
     needs: measure
+    if: ${{ !inputs.probe_only }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     concurrency:

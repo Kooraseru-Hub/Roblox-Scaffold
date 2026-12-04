@@ -5,7 +5,7 @@ const SHA=/^[a-f0-9]{40}$/;
 const ID=/^[1-9][0-9]{0,19}$/;
 const REPO=/^[\w.-]+\/[\w.-]+$/;
 const title=(pr,head)=>"PR benchmark #"+pr+" · "+head;
-const configured=()=>fs.existsSync("config/pr-benchmark.json");
+const configured=()=>fs.existsSync("config/pr-benchmark.json")&&fs.existsSync("config/pr-benchmark-policy.json");
 function sourcePath() {
     const source=JSON.parse(fs.readFileSync("config/pr-benchmark.json","utf8")).source;
     if(typeof source!=="string"||!/^source\/[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*$/.test(source)
@@ -74,7 +74,7 @@ function dispatch(context,api=gh,source=sourcePath(),confirmField="confirm_exter
 function main(env=process.env) {
     const {GITHUB_REPOSITORY:repo,GITHUB_SHA:base,CI_DEFAULT_BRANCH:branch,BENCHMARK_PR:pr,BENCHMARK_HEAD:head,BENCHMARK_CI_RUN:ci}=env;
     const mode=process.argv[2];
-    if(mode==="dispatch"&&!configured()){console.log("No paired PR benchmark configured.");return;}
+    if(mode==="dispatch"&&!configured()){console.log("No budgeted paired PR benchmark policy configured.");return;}
     if(env.GITHUB_REF!=="refs/heads/"+branch)throw Error("Accepted workflow branch required");
     const context={repo,base,branch,pr,head,ci};
     if(mode==="approve") {
