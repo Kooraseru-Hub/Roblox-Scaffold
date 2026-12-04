@@ -1,8 +1,13 @@
 --!strict
 
+-- The paired runner injects a fresh ModuleScript for each revision.
+const load: (ModuleScript) -> unknown = require
+
 --- Measures the example source module with a real Roblox Instance operation.
 local function run(subject: ModuleScript): { [string]: number }
-	local example: () -> string = require(subject)
+	const candidate = load(subject)
+	assert(type(candidate) == "function")
+	const example = candidate :: () -> string
 	const fixture = Instance.new("Folder")
 	fixture:SetAttribute("Value", "Example")
 	local matches = 0

@@ -93,3 +93,13 @@ test("private credentials are scoped to an accepted-source manual dispatch", () 
     assert.match(gates,/\.head\.repo\.full_name == \$repo/);
     assert.match(gates,/\.base\.sha == \$base and \.head\.sha == \$head/);
 });
+
+test("the example engine harness is checked with Roblox definitions", () => {
+    const path = require("node:path");
+    const {execFileSync} = require("node:child_process");
+    const {mountedSources} = require("../../dependencies/packages/checks/preflightChecker/robloxSources.cjs");
+    execFileSync(process.execPath, [".vscode/config/luau/generate-sourcemap.cjs"]);
+    const map = JSON.parse(fs.readFileSync("sourcemap.json", "utf8"));
+    const mounted = mountedSources(map, process.cwd());
+    assert.ok(mounted.has(path.resolve("tests/ci/fixtures/paired-example.luau")));
+});
