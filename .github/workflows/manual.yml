@@ -135,5 +135,6 @@ jobs:
       base_revision: ${{ inputs.benchmark_base }}
       confirm_private_destination: ${{ inputs.confirm_external }}
     secrets:
+      PR_BENCHMARK_TEAM_TOKEN: ${{ secrets.PR_BENCHMARK_TEAM_TOKEN }}
       ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
       APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}

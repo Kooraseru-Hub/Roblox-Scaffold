@@ -42,18 +42,23 @@ Create `roblox-pr-benchmark` with required reviewers and default-branch-only dep
 
 ## Automatic Roblox runs after ordinary PR review
 
-Set `"trust": "reviewed-pr"` in the budget policy to opt in to the reviewed engine path.
-Green CI and an ordinary approval from a maintainer with write access must both
-exist for the exact PR head. Trusted follow-up runs on both successful CI and approval, so whichever arrives
-second can start the benchmark. The review signal has no credentials; trusted
-follow-up verifies the PR, approval, and CI separately. No benchmark button or second environment
-approval is required by this mode. Existing protection on `roblox-test` is respected.
+Set `"trust": "reviewed-pr"` and `"reviewTeam": "review"` in the accepted-source
+budget policy. Only active, direct members of that organization team can authorize
+engine PR runs. Green CI is still required for automatic requests.
 
-A repo may pin one `trustedAuthor` by numeric GitHub account ID. Their own
-same-repository PR can run after green CI without self-review only if they also
-initiated the exact-head CI event and still have write access. A rerun by a
-maintainer does not trust another person's head. A current maintainer's
-changes-requested review blocks both paths.
+- A team member's own same-repository PR runs automatically when that member
+  initiated CI for the exact current head.
+- Others' same-repository PRs need a team member's normal approval of that head.
+  The workflow wakes on both CI success and review, so their order does not matter.
+- A team member with repository write access can use **Manual → pr-benchmark** for an
+  explicitly reviewed head, or run the trusted probe. Only team members can rerun
+  manual requests. Other Manual targets are unchanged.
+
+Add `PR_BENCHMARK_TEAM_TOKEN` as a GitHub Actions secret with the organization's
+**Members: read** permission. The trusted workflow checks direct membership
+before dispatch and again before calling Roblox. Missing access fails closed.
+The token is not passed into the benchmark or to pull request CI. Existing
+protection on `roblox-test` is respected; keep it limited to accepted source.
 
 This runs the approved code with ordinary Roblox permissions, not a sandbox.
 Use a dedicated private benchmark universe with no production data, assets, secrets,

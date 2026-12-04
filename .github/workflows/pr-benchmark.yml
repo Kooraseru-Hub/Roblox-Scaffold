@@ -27,6 +27,8 @@ on:
         type: boolean
         default: false
     secrets:
+      PR_BENCHMARK_TEAM_TOKEN:
+        required: false
       ROBLOX_API_KEY:
         required: false
       APP_PRIVATE_KEY:
@@ -117,12 +119,13 @@ jobs:
           bash .github/components/quality/benchmark/current.sh
           git fetch --no-tags origin "refs/pull/$BENCHMARK_PR/head"
           test "$(git rev-parse FETCH_HEAD)" = "$BENCHMARK_HEAD"
-      - name: Recheck still-current green CI and exact approval before automatic execution
-        if: inputs.ci_run != '' && !inputs.probe_only
+      - name: Authorize the exact automatic or manual request
         env:
           GH_TOKEN: ${{ github.token }}
+          PR_BENCHMARK_TEAM_TOKEN: ${{ secrets.PR_BENCHMARK_TEAM_TOKEN }}
         run: node .github/components/quality/benchmark/auto.cjs approve
       - name: Reserve the PR and repository cloud budget before accessing Roblox
+        id: reservation
         if: ${{ !inputs.probe_only }}
         env:
           GH_TOKEN: ${{ github.token }}
@@ -133,12 +136,12 @@ jobs:
           ROBLOX_TEST_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
           ROBLOX_TEST_CONFIRM: private-dedicated
           BENCHMARK_AUTH_TOKEN: ${{ github.token }}
+          PR_BENCHMARK_TEAM_TOKEN: ${{ secrets.PR_BENCHMARK_TEAM_TOKEN }}
         run: |
           set -euo pipefail
-          if [[ -n "$BENCHMARK_CI_RUN" ]]; then
-            GH_TOKEN="$BENCHMARK_AUTH_TOKEN" node .github/components/quality/benchmark/auto.cjs approve
-          fi
-          unset BENCHMARK_AUTH_TOKEN
+          GH_TOKEN="$BENCHMARK_AUTH_TOKEN" bash .github/components/quality/benchmark/current.sh
+          GH_TOKEN="$BENCHMARK_AUTH_TOKEN" node .github/components/quality/benchmark/auto.cjs approve
+          unset BENCHMARK_AUTH_TOKEN PR_BENCHMARK_TEAM_TOKEN
           node .github/components/quality/benchmark/paired.cjs
       - name: Rehearse the sandbox with a trusted fixture and an intentional regression
         if: inputs.probe_only
@@ -154,7 +157,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
       - name: Report the current PR head's measured regression status
-        if: ${{ always() && !cancelled() && !inputs.probe_only && hashFiles('config/pr-benchmark-policy.json') != '' }}
+        if: ${{ always() && !cancelled() && !inputs.probe_only && steps.reservation.outcome == 'success' && hashFiles('config/pr-benchmark-policy.json') != '' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

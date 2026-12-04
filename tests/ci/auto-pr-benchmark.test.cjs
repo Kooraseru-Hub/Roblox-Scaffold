@@ -3,6 +3,7 @@ const {test}=require("node:test");
 const assert=require("node:assert/strict");
 const B=require("../../.github/components/quality/benchmark/auto.cjs");
 const c={repo:"owner/repo",branch:"source",base:"a".repeat(40),head:"b".repeat(40),pr:"42",ci:"100"};
+const memberTeam=()=>new Set([7]);
 const maintainer={type:"User",login:"maintainer",id:7};
 const approved={id:1,state:"APPROVED",user:maintainer,commit_id:c.head,submitted_at:"2026-12-04T00:00:00Z"};
 const pull={number:42,user:{id:8},state:"open",draft:false,base:{ref:"source",repo:{full_name:c.repo},sha:c.base},
@@ -85,7 +86,8 @@ test("the Manual repair caller can load review.yml while automatic dispatch stay
     assert.match(repair,/actions: write/);
     assert.match(queue,/github\.event_name == 'workflow_run'/);
     assert.match(queue,/pull_request_review.*benchmark-review-signal\.yml/);
-    assert.doesNotMatch(queue,/pull_request_target|secrets\./);
+    assert.match(queue,/secrets\.PR_BENCHMARK_TEAM_TOKEN/);
+    assert.doesNotMatch(queue,/pull_request_target|secrets\.ROBLOX_API_KEY/);
     const signal=fs.readFileSync(".github/workflows/benchmark-review-signal.yml","utf8");
     assert.match(signal,/pull_request_review:/);
     assert.match(signal,/permissions: \{\}/);
@@ -96,13 +98,13 @@ test("the Manual repair caller can load review.yml while automatic dispatch stay
 
 test("reviewed mode queues from normal exact-head approval without a second environment review",()=>{
     const f=fake({reviews:[approved],environments:[]});
-    assert.match(B.dispatch(c,f.api,"source/Example.luau","confirm_external","reviewed-pr"),/exact PR head was approved/);
+    assert.match(B.dispatch(c,f.api,"source/Example.luau","confirm_external","reviewed-pr",memberTeam),/exact PR head was approved/);
     assert.equal(f.writes.length,1);
     assert.equal(f.writes[0].body.inputs.revision,c.head);
     assert.equal(f.writes[0].body.inputs.benchmark_base,c.base);
 });
 
-test("stale, dismissed, changed, author, bot and non-maintainer reviews cannot authorize engine execution",()=>{
+test("stale, dismissed, changed, author, bot and non-team reviews cannot authorize engine execution",()=>{
     for(const values of [
         {reviews:[]},
         {reviews:[{...approved,commit_id:"d".repeat(40)}]},
@@ -110,38 +112,68 @@ test("stale, dismissed, changed, author, bot and non-maintainer reviews cannot a
         {reviews:[approved,{...approved,id:2,state:"CHANGES_REQUESTED"}]},
         {reviews:[{...approved,user:{...maintainer,id:pull.user.id}}]},
         {reviews:[{...approved,user:{...maintainer,type:"Bot"}}]},
-        {reviews:[approved],permission:"read"},
+        {reviews:[{...approved,user:{...maintainer,id:9}}]},
         {reviews:[approved],jobs:[jobs[0]]},
     ]){
         const f=fake(values);
-        B.dispatch(c,f.api,"source/Example.luau","confirm_external","reviewed-pr");
+        B.dispatch(c,f.api,"source/Example.luau","confirm_external","reviewed-pr",memberTeam);
         assert.equal(f.writes.length,0);
     }
 });
 
 test("the trusted review follow-up handles approval arriving after CI, but does not retry a spent pair",()=>{
     const f=fake({reviews:[approved],environments:[]});
-    assert.match(B.afterReview(c,f.api,"source/Example.luau"),/exact PR head/);
+    assert.match(B.afterReview(c,f.api,"source/Example.luau","confirm_external",memberTeam),/exact PR head/);
     assert.equal(f.writes.length,1);
     const spent=fake({reviews:[approved],runs:[{head_sha:c.base,display_title:B.title(c.pr,c.head),conclusion:"failure"}]});
-    B.afterReview(c,spent.api,"source/Example.luau");
+    B.afterReview(c,spent.api,"source/Example.luau","confirm_external",memberTeam);
     assert.equal(spent.writes.length,0);
 });
 
-test("only a configured maintainer opening or pushing their own exact head can use the author lane",()=>{
+test("only a current team member opening or pushing their own exact head can use the author lane",()=>{
     const own={...pull,user:maintainer};
     const signedEvent={...run,actor:maintainer};
     const good=fake({pull:own,run:signedEvent});
-    B.dispatch(c,good.api,"source/Example.luau","confirm_external","reviewed-pr",maintainer.id);
+    B.dispatch(c,good.api,"source/Example.luau","confirm_external","reviewed-pr",memberTeam);
     assert.equal(good.writes.length,1);
     for(const values of [
         {pull:own,run:{...run,actor:{...maintainer,id:8},triggering_actor:maintainer}},
         {pull,run:signedEvent},
-        {pull:own,run:signedEvent,permission:"read"},
+        {pull:{...own,user:{...maintainer,id:9}},run:{...signedEvent,actor:{...maintainer,id:9}}},
         {pull:own,run:{...run,actor:{...maintainer,type:"Bot"}}},
     ]){
         const f=fake(values);
-        B.dispatch(c,f.api,"source/Example.luau","confirm_external","reviewed-pr",maintainer.id);
+        B.dispatch(c,f.api,"source/Example.luau","confirm_external","reviewed-pr",memberTeam);
         assert.equal(f.writes.length,0);
     }
+});
+
+test("team authority reads exact direct user membership, not inherited members, bots, or changed slugs",()=>{
+    const f=(method,path,body,all)=>{
+        assert.equal(method,"GET"); assert.equal(path,"orgs/owner/teams/review/members?per_page=100"); assert.equal(all,true);
+        return [[{...maintainer,role:"member",inherited:false},{...maintainer,id:8,role:"maintainer",inherited:true}],
+            [{...maintainer,id:9,type:"Bot",role:"member",inherited:false},{...maintainer,id:10,role:"member"}]];
+    };
+    assert.deepEqual([...B.teamMembers(c.repo,"review",f)],[7]);
+    assert.throws(()=>B.teamMembers(c.repo,"../review",f),/valid accepted-source/);
+    assert.throws(()=>B.teamMembers(c.repo,"review",()=>({error:"unavailable"})),/Invalid benchmark/);
+});
+
+test("manual runs require current team membership of both the original and rerun actor",()=>{
+    const manual={event:"workflow_dispatch",path:".github/workflows/manual.yml",head_sha:c.base,
+        head_branch:c.branch,head_repository:{full_name:c.repo},actor:maintainer,run_attempt:1};
+    assert.equal(B.manualApproval(manual,c,memberTeam()),true);
+    assert.equal(B.manualApproval({...manual,run_attempt:2,triggering_actor:{...maintainer,id:8}},c,memberTeam()),false);
+    assert.equal(B.manualApproval({...manual,run_attempt:2,triggering_actor:maintainer},c,memberTeam()),true);
+    assert.equal(B.manualApproval({...manual,run_attempt:2},c,memberTeam()),false);
+    assert.equal(B.manualApproval({...manual,head_sha:c.head},c,memberTeam()),false);
+    assert.equal(B.manualApproval(manual,c,new Set()),false);
+});
+
+test("team revocation between intake and dispatch fails closed",()=>{
+    const f=fake({reviews:[approved]});
+    let reads=0;
+    B.dispatch(c,f.api,"source/Example.luau","confirm_external","reviewed-pr",()=>++reads===1?memberTeam():new Set());
+    assert.equal(reads,2);
+    assert.equal(f.writes.length,0);
 });

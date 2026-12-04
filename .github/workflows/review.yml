@@ -19,6 +19,8 @@ on:
         required: false
       CLOUDFLARE_PAGES_API_TOKEN:
         required: false
+      PR_BENCHMARK_TEAM_TOKEN:
+        required: false
 permissions: {}
 env:
   CLOUDFLARE_PAGES_PROJECT: ${{ vars.CLOUDFLARE_PAGES_PROJECT }}
@@ -78,6 +80,7 @@ jobs:
           node-version: '24'
       - env:
           GH_TOKEN: ${{ github.token }}
+          PR_BENCHMARK_TEAM_TOKEN: ${{ secrets.PR_BENCHMARK_TEAM_TOKEN }}
           BENCHMARK_PR: ${{ needs.resolve.outputs.pr }}
           BENCHMARK_HEAD: ${{ needs.resolve.outputs.sha }}
           BENCHMARK_CI_RUN: ${{ needs.resolve.outputs.run }}

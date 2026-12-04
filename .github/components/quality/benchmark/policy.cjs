@@ -13,8 +13,8 @@ const permission=x=>["admin","maintain","write"].includes(x?.permission);
 function config(x){
     const ledger=Object.hasOwn(x||{},"ledgerCommit")?"ledgerCommit":"ledgerIssue";
     const fields=["version",ledger,"dailyPairs","thresholds"];
-    const reviewed=x?.trust==="reviewed-pr"&&(exact(x,[...fields,"trust"])||
-        (exact(x,[...fields,"trust","trustedAuthor"])&&Number.isSafeInteger(x.trustedAuthor)&&x.trustedAuthor>0));
+    const reviewed=x?.trust==="reviewed-pr"&&exact(x,[...fields,"trust","reviewTeam"])&&
+        typeof x.reviewTeam==="string"&&/^[a-z0-9](?:[a-z0-9-]{0,98}[a-z0-9])?$/.test(x.reviewTeam);
     if(!(exact(x,fields)||reviewed)||x.version!==1
         ||(ledger==="ledgerCommit"?typeof x.ledgerCommit!=="string"||!SHA.test(x.ledgerCommit):!Number.isSafeInteger(x.ledgerIssue)||x.ledgerIssue<1)
         ||!Number.isInteger(x.dailyPairs)||x.dailyPairs<4||x.dailyPairs>128||!x.thresholds||Array.isArray(x.thresholds)||typeof x.thresholds!=="object"||

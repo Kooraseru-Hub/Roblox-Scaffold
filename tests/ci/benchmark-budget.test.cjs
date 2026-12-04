@@ -106,7 +106,7 @@ test("trusted Roblox rehearsal captures a failing phase without enabling PR log 
 
 test("a pinned commit can hold the same durable quota when GitHub Issues is disabled",()=>{
  const repo="owner/repo", anchor="c".repeat(40);
- const cfg=P.config({version:1,trust:"reviewed-pr",ledgerCommit:anchor,dailyPairs:8,thresholds:{seconds:1.2}});
+ const cfg=P.config({version:1,trust:"reviewed-pr",reviewTeam:"review",ledgerCommit:anchor,dailyPairs:8,thresholds:{seconds:1.2}});
  const env={GITHUB_REPOSITORY:repo,GITHUB_ACTOR:"github-actions[bot]",GITHUB_EVENT_NAME:"workflow_dispatch",
     GITHUB_REF:"refs/heads/source",CI_DEFAULT_BRANCH:"source",GITHUB_SHA:first.base,BENCHMARK_BASE:first.base,
     BENCHMARK_HEAD:first.head,BENCHMARK_PR:"11",GITHUB_RUN_ID:"22",BENCHMARK_CI_RUN:"90"};
