@@ -3,9 +3,11 @@ const {test}=require("node:test");
 const assert=require("node:assert/strict");
 const B=require("../../.github/components/quality/benchmark/auto.cjs");
 const c={repo:"owner/repo",branch:"source",base:"a".repeat(40),head:"b".repeat(40),pr:"42",ci:"100"};
-const pull={number:42,state:"open",draft:false,base:{ref:"source",repo:{full_name:c.repo},sha:c.base},
+const maintainer={type:"User",login:"maintainer",id:7};
+const approved={id:1,state:"APPROVED",user:maintainer,commit_id:c.head,submitted_at:"2026-12-04T00:00:00Z"};
+const pull={number:42,user:{id:8},state:"open",draft:false,base:{ref:"source",repo:{full_name:c.repo},sha:c.base},
     head:{ref:"feature",repo:{full_name:c.repo},sha:c.head}};
-const run={path:".github/workflows/ci.yml",event:"pull_request",status:"completed",conclusion:"success",head_sha:c.head,
+const run={id:100,path:".github/workflows/ci.yml",event:"pull_request",status:"completed",conclusion:"success",head_sha:c.head,
     head_branch:"feature",head_repository:{full_name:c.repo},pull_requests:[],display_title:"PR #42 · synchronize",run_attempt:2};
 const jobs=["CI Required","Code Warnings"].map(name=>({name,status:"completed",conclusion:"success"}));
 function fake(values={}) {
@@ -15,6 +17,10 @@ function fake(values={}) {
         if(path.endsWith("/attempts/2/jobs?per_page=100"))return [{jobs:values.jobs||jobs}];
         if(path.endsWith("/actions/runs/100"))return values.run||run;
         if(path.endsWith("/pulls/42"))return values.pull||pull;
+        if(path.includes("/workflows/ci.yml/runs?"))return {workflow_runs:values.ciRuns||[values.run||run]};
+        if(path.endsWith("/reviews?per_page=100"))return [values.reviews||[]];
+        if(path.endsWith("/collaborators/maintainer/permission"))
+            return {permission:values.permission||"maintain",user:{id:7}};
         if(path.endsWith("/files?per_page=100"))return [values.files||[{filename:"source/Example.luau"}]];
         if(path.includes("/manual.yml/runs?"))return {workflow_runs:values.runs||[]};
         if(path.endsWith("/environments?per_page=100"))return [{environments:values.environments||[
@@ -69,7 +75,7 @@ test("automation cannot substitute a green CI result for human Roblox environmen
 });
 
 
-test("the Manual repair caller can load review.yml while automatic dispatch stays workflow_run-only",()=>{
+test("the Manual repair caller can load review.yml while automatic dispatch stays on trusted CI follow-up",()=>{
     const fs=require("node:fs");
     const manual=fs.readFileSync(".github/workflows/manual.yml","utf8");
     const review=fs.readFileSync(".github/workflows/review.yml","utf8");
@@ -77,6 +83,65 @@ test("the Manual repair caller can load review.yml while automatic dispatch stay
     const queue=review.split("\n  queue-benchmark:\n")[1].split("\n  preview:\n")[0];
     assert.match(repair,/uses: .\/\.github\/workflows\/review\.yml/);
     assert.match(repair,/actions: write/);
-    assert.match(queue,/if: github\.event_name == 'workflow_run'/);
+    assert.match(queue,/github\.event_name == 'workflow_run'/);
+    assert.match(queue,/pull_request_review.*benchmark-review-signal\.yml/);
+    assert.doesNotMatch(queue,/pull_request_target|secrets\./);
+    const signal=fs.readFileSync(".github/workflows/benchmark-review-signal.yml","utf8");
+    assert.match(signal,/pull_request_review:/);
+    assert.match(signal,/permissions: \{\}/);
+    assert.doesNotMatch(signal,/checkout|secrets\./);
+    assert.match(queue,/ref: \$\{\{ github\.sha \}\}/);
     assert.match(queue,/actions: write/);
+});
+
+test("reviewed mode queues from normal exact-head approval without a second environment review",()=>{
+    const f=fake({reviews:[approved],environments:[]});
+    assert.match(B.dispatch(c,f.api,"source/Example.luau","confirm_external","reviewed-pr"),/exact PR head was approved/);
+    assert.equal(f.writes.length,1);
+    assert.equal(f.writes[0].body.inputs.revision,c.head);
+    assert.equal(f.writes[0].body.inputs.benchmark_base,c.base);
+});
+
+test("stale, dismissed, changed, author, bot and non-maintainer reviews cannot authorize engine execution",()=>{
+    for(const values of [
+        {reviews:[]},
+        {reviews:[{...approved,commit_id:"d".repeat(40)}]},
+        {reviews:[approved,{...approved,id:2,state:"DISMISSED"}]},
+        {reviews:[approved,{...approved,id:2,state:"CHANGES_REQUESTED"}]},
+        {reviews:[{...approved,user:{...maintainer,id:pull.user.id}}]},
+        {reviews:[{...approved,user:{...maintainer,type:"Bot"}}]},
+        {reviews:[approved],permission:"read"},
+        {reviews:[approved],jobs:[jobs[0]]},
+    ]){
+        const f=fake(values);
+        B.dispatch(c,f.api,"source/Example.luau","confirm_external","reviewed-pr");
+        assert.equal(f.writes.length,0);
+    }
+});
+
+test("the trusted review follow-up handles approval arriving after CI, but does not retry a spent pair",()=>{
+    const f=fake({reviews:[approved],environments:[]});
+    assert.match(B.afterReview(c,f.api,"source/Example.luau"),/exact PR head/);
+    assert.equal(f.writes.length,1);
+    const spent=fake({reviews:[approved],runs:[{head_sha:c.base,display_title:B.title(c.pr,c.head),conclusion:"failure"}]});
+    B.afterReview(c,spent.api,"source/Example.luau");
+    assert.equal(spent.writes.length,0);
+});
+
+test("only a configured maintainer opening or pushing their own exact head can use the author lane",()=>{
+    const own={...pull,user:maintainer};
+    const signedEvent={...run,actor:maintainer};
+    const good=fake({pull:own,run:signedEvent});
+    B.dispatch(c,good.api,"source/Example.luau","confirm_external","reviewed-pr",maintainer.id);
+    assert.equal(good.writes.length,1);
+    for(const values of [
+        {pull:own,run:{...run,actor:{...maintainer,id:8},triggering_actor:maintainer}},
+        {pull,run:signedEvent},
+        {pull:own,run:signedEvent,permission:"read"},
+        {pull:own,run:{...run,actor:{...maintainer,type:"Bot"}}},
+    ]){
+        const f=fake(values);
+        B.dispatch(c,f.api,"source/Example.luau","confirm_external","reviewed-pr",maintainer.id);
+        assert.equal(f.writes.length,0);
+    }
 });

@@ -40,6 +40,33 @@ After Pull Request CI completes successfully, PR Follow-up automatically queues 
 
 Create `roblox-pr-benchmark` with required reviewers and default-branch-only deployments. Make the benchmark key available to that protected environment. Leave `roblox-test` unchanged for Source and manual runs. A green PR queues the run; it does not approve it. The measurement checks the exact revisions and records a human environment approval before accessing the Roblox key. With no required reviewers, no automatic run is queued. Unconfigured Scaffold consumers, forks, documentation-only changes, and stale revisions do not start an automatic cloud task.
 
+## Automatic Roblox runs after ordinary PR review
+
+Set `"trust": "reviewed-pr"` in the budget policy to opt in to the reviewed engine path.
+Green CI and an ordinary approval from a maintainer with write access must both
+exist for the exact PR head. Trusted follow-up runs on both successful CI and approval, so whichever arrives
+second can start the benchmark. The review signal has no credentials; trusted
+follow-up verifies the PR, approval, and CI separately. No benchmark button or second environment
+approval is required by this mode. Existing protection on `roblox-test` is respected.
+
+A repo may pin one `trustedAuthor` by numeric GitHub account ID. Their own
+same-repository PR can run after green CI without self-review only if they also
+initiated the exact-head CI event and still have write access. A rerun by a
+maintainer does not trust another person's head. A current maintainer's
+changes-requested review blocks both paths.
+
+This runs the approved code with ordinary Roblox permissions, not a sandbox.
+Use a dedicated private benchmark universe with no production data, assets, secrets,
+HTTP access, or cross-experience access. Keep its API key scoped to that universe.
+GitHub rechecks the live approval, CI, and revisions before the engine call, and
+preserves the four-pair PR cap and the repository daily cap. Forks are not eligible.
+Opt-in is repository-specific. Scaffold uses its dedicated v3 place and a quota
+ledger stored as bot-created statuses on a fixed accepted commit, since Issues is
+disabled. Other repositories can use either `ledgerCommit` or `ledgerIssue`. Don't
+move the ledger to reset quota. For Scaffold's first engine comparison, use `source/Example.luau` as the source,
+`tests/ci/fixtures/paired-example.luau` as the harness, and `example.seconds` as
+the metric and threshold key. The fixture uses the actual Roblox Instance API.
+
 ## Budgeted sandbox prototype
 
 Scaffold's own CI runs a real, credential-free Luau rehearsal. The reference and intentionally slower implementation return the same checksum. Four pairs alternate which variant goes first, and the regression threshold must catch the deliberately slower variant. This does **not** validate Roblox's sandbox.

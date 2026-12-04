@@ -2,7 +2,7 @@ name: PR Follow-up
 run-name: "PR feedback · ${{ github.event.workflow_run.display_title || format('PR #{0}', inputs.pr) }}"
 on:
   workflow_run:
-    workflows: [CI, PR-Update, Pull Request]
+    workflows: [CI, PR-Update, Pull Request, Benchmark Review Signal]
     types: [in_progress, completed]
   workflow_call:
     inputs:
@@ -57,11 +57,11 @@ jobs:
   queue-benchmark:
     name: Queue eligible paired PR benchmark
     needs: resolve
-    if: github.event_name == 'workflow_run' && github.event.action == 'completed' && github.event.workflow_run.conclusion == 'success' && needs.resolve.outputs.pr != '' && github.event.workflow_run.head_repository.full_name == github.repository
+    if: ${{ !cancelled() && github.event_name == 'workflow_run' && github.event.action == 'completed' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository && (needs.resolve.outputs.pr != '' || (github.event.workflow_run.event == 'pull_request_review' && github.event.workflow_run.path == '.github/workflows/benchmark-review-signal.yml')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     concurrency:
-      group: pr-benchmark-intake-${{ needs.resolve.outputs.pr }}
+      group: pr-benchmark-intake
       queue: max
       cancel-in-progress: false
     permissions:
@@ -82,7 +82,8 @@ jobs:
           BENCHMARK_HEAD: ${{ needs.resolve.outputs.sha }}
           BENCHMARK_CI_RUN: ${{ needs.resolve.outputs.run }}
           CI_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-        run: node .github/components/quality/benchmark/auto.cjs dispatch
+          BENCHMARK_REVIEW_TITLE: ${{ github.event.workflow_run.event == 'pull_request_review' && github.event.workflow_run.display_title || '' }}
+        run: node .github/components/quality/benchmark/auto.cjs intake
   preview:
     name: deploy preview
     needs: resolve

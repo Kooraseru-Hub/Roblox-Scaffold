@@ -103,3 +103,29 @@ test("trusted Roblox rehearsal captures a failing phase without enabling PR log 
             e=>e.message.includes("sandbox-canary x  : :warning")&&!e.message.includes("\n"));
     } finally { fs.rmSync(dir,{recursive:true,force:true}); }
 });
+
+test("a pinned commit can hold the same durable quota when GitHub Issues is disabled",()=>{
+ const repo="owner/repo", anchor="c".repeat(40);
+ const cfg=P.config({version:1,trust:"reviewed-pr",ledgerCommit:anchor,dailyPairs:8,thresholds:{seconds:1.2}});
+ const env={GITHUB_REPOSITORY:repo,GITHUB_ACTOR:"github-actions[bot]",GITHUB_EVENT_NAME:"workflow_dispatch",
+    GITHUB_REF:"refs/heads/source",CI_DEFAULT_BRANCH:"source",GITHUB_SHA:first.base,BENCHMARK_BASE:first.base,
+    BENCHMARK_HEAD:first.head,BENCHMARK_PR:"11",GITHUB_RUN_ID:"22",BENCHMARK_CI_RUN:"90"};
+ const prior={...P.statusReceipt(first,repo),creator:bot};
+ assert.deepEqual(P.parseStatus(prior,repo),first);
+ assert.equal(P.parseStatus({...prior,creator:{type:"User",login:"test"}},repo),null);
+ assert.throws(()=>P.parseStatus({...prior,target_url:"https://github.com/other/repo/actions/runs/21"},repo),/Malformed/);
+ const calls=[];
+ const api=(method,path,data)=>{
+    if(method==="GET"){
+        assert.match(path,new RegExp("/commits/"+anchor+"/statuses"));
+        return [[prior]];
+    }
+    assert.equal(path,"repos/"+repo+"/statuses/"+anchor);
+    calls.push(data);
+    return {...data,creator:bot};
+ };
+ assert.deepEqual(P.reserve(cfg,env,api,new Date(first.day)),{...first,pr:"11",run:"22"});
+ assert.throws(()=>P.reserve(cfg,{...env,BENCHMARK_PR:first.pr},api,new Date(first.day)),/across all revisions/);
+ assert.equal(calls.length,1);
+ assert.throws(()=>P.config({...cfg,ledgerIssue:42}),/Invalid/);
+});

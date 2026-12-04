@@ -11,13 +11,20 @@ const METRIC=/^[a-z][a-z0-9_.-]{0,39}$/;
 const exact=(x,ks)=>x&&typeof x==="object"&&!Array.isArray(x)&&Object.keys(x).sort().join(",")===[...ks].sort().join(",");
 const permission=x=>["admin","maintain","write"].includes(x?.permission);
 function config(x){
-    if(!exact(x,["version","ledgerIssue","dailyPairs","thresholds"])||x.version!==1||!Number.isSafeInteger(x.ledgerIssue)||x.ledgerIssue<1||
-        !Number.isInteger(x.dailyPairs)||x.dailyPairs<4||x.dailyPairs>128||!x.thresholds||Array.isArray(x.thresholds)||typeof x.thresholds!=="object"||
+    const ledger=Object.hasOwn(x||{},"ledgerCommit")?"ledgerCommit":"ledgerIssue";
+    const fields=["version",ledger,"dailyPairs","thresholds"];
+    const reviewed=x?.trust==="reviewed-pr"&&(exact(x,[...fields,"trust"])||
+        (exact(x,[...fields,"trust","trustedAuthor"])&&Number.isSafeInteger(x.trustedAuthor)&&x.trustedAuthor>0));
+    if(!(exact(x,fields)||reviewed)||x.version!==1
+        ||(ledger==="ledgerCommit"?typeof x.ledgerCommit!=="string"||!SHA.test(x.ledgerCommit):!Number.isSafeInteger(x.ledgerIssue)||x.ledgerIssue<1)
+        ||!Number.isInteger(x.dailyPairs)||x.dailyPairs<4||x.dailyPairs>128||!x.thresholds||Array.isArray(x.thresholds)||typeof x.thresholds!=="object"||
         !Object.keys(x.thresholds).length||Object.keys(x.thresholds).length>24||
         Object.entries(x.thresholds).some(([k,v])=>!METRIC.test(k)||typeof v!=="number"||!Number.isFinite(v)||v<=1||v>4))
         throw Error("Invalid trusted benchmark policy");
     return x;
 }
+const local=()=>fs.existsSync(FILE)?config(JSON.parse(fs.readFileSync(FILE,"utf8"))):null;
+const mode=()=>local()?.trust==="reviewed-pr"?"reviewed-pr":"sandbox";
 const owned=c=>c?.user?.type==="Bot"&&c.user.login==="github-actions[bot]"&&typeof c.body==="string"&&c.body.startsWith(MARK);
 function row(x){
     if(!exact(x,["pr","base","head","run","day","pairs","extra"])||![x.pr,x.run].every(s=>typeof s==="string"&&ID.test(s))||
@@ -30,6 +37,24 @@ function parse(c) {
     if(!owned(c))return null;
     if(!c.body.endsWith(" -->"))throw Error("Malformed trusted benchmark ledger comment");
     return row(JSON.parse(c.body.slice(MARK.length,-4)));
+}
+const statusPrefix="scaffold/benchmark-budget/";
+const statusContext=day=>statusPrefix+day.slice(0,7);
+function statusReceipt(entry,repo) {
+    return {context:statusContext(entry.day),state:"success",
+        target_url:"https://github.com/"+repo+"/actions/runs/"+entry.run,
+        description:[entry.pr,entry.base,entry.head,entry.day,entry.extra?"1":"0"].join(" ")};
+}
+function parseStatus(status,repo) {
+    if(status?.creator?.type!=="Bot"||status.creator.login!=="github-actions[bot]"
+        ||typeof status.context!=="string"||!status.context.startsWith(statusPrefix))return null;
+    const url="https://github.com/"+repo+"/actions/runs/";
+    const parts=typeof status.description==="string"?status.description.split(" "):[];
+    if(status.state!=="success"||typeof status.target_url!=="string"||!status.target_url.startsWith(url)
+        ||parts.length!==5||!["0","1"].includes(parts[4])||status.context!==statusContext(parts[3]))
+        throw Error("Malformed trusted benchmark quota status");
+    const [pr,base,head,day,extra]=parts;
+    return row({pr,base,head,run:status.target_url.slice(url.length),day,pairs:4,extra:extra==="1"});
 }
 function allow(history,entry,dailyPairs) {
     row(entry);
@@ -69,6 +94,15 @@ function reserve(p,env,api=gh,now=new Date()) {
     if(extra&&(env.BENCHMARK_CI_RUN||!actor||!(/^[a-z0-9-]+$/i.test(actor))||
         !permission(api("GET",root+"/collaborators/"+actor+"/permission"))))throw Error("Extra pairs require a maintainer dispatch for the exact candidate");
     const entry=row({pr:env.BENCHMARK_PR,base:b,head:env.BENCHMARK_HEAD,run:env.GITHUB_RUN_ID,day:now.toISOString().slice(0,10),pairs:4,extra});
+    if(p.ledgerCommit){
+        const statuses=api("GET",root+"/commits/"+p.ledgerCommit+"/statuses?per_page=100",null,true);
+        const history=statuses.flat().map(x=>parseStatus(x,repo)).filter(Boolean);
+        allow(history,entry,p.dailyPairs);
+        const posted=api("POST",root+"/statuses/"+p.ledgerCommit,statusReceipt(entry,repo));
+        if(JSON.stringify(parseStatus(posted,repo))!==JSON.stringify(entry))
+            throw Error("GitHub did not verify the benchmark reservation status");
+        return entry;
+    }
     const issue=api("GET",root+"/issues/"+p.ledgerIssue);
     if(issue?.pull_request||issue?.state!=="open"||!issue?.body?.startsWith(ISSUE))throw Error("Expected the configured dedicated budget ledger issue");
     const endpoint=root+"/issues/"+p.ledgerIssue+"/comments";
@@ -103,4 +137,4 @@ function main(env=process.env){
     fs.writeFileSync("build/pr-benchmark/reservation.json",JSON.stringify(entry)+"\n",{flag:"wx"});
 }
 if(require.main===module){try{main();}catch(e){console.error(e.message);process.exitCode=1;}}
-module.exports={FILE,MARK,ISSUE,config,parse,allow,verdict,reserve};
+module.exports={FILE,MARK,ISSUE,config,local,mode,parse,parseStatus,statusReceipt,allow,verdict,reserve};
