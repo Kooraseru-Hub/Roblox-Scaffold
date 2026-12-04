@@ -83,3 +83,23 @@ test("a one-shot probe uses an explicit private place version without enrolling 
  for(const target of ["101:202", "101:202:0", "101:202:-3", "101:202:latest", "https://example.com:202:3"])
     assert.throws(()=>B.probeTarget(target), /Expected private probe target/);
 });
+
+test("trusted Roblox rehearsal captures a failing phase without enabling PR log diagnostics",()=>{
+    const fs=require("node:fs");
+    const os=require("node:os");
+    const dir=fs.mkdtempSync(join(os.tmpdir(),"scaffold-probe-error-"));
+    const script=join(dir,"probe.luau");
+    const lute=join("dependencies","managed","bin","lute",process.platform==="win32"?"lute.exe":"lute");
+    try {
+        const setup='local game = { GetService = function() error("fixture decode refused") end }\n';
+        fs.writeFileSync(script,setup+B.script(1,true,true));
+        const output=execFileSync(lute,["run",script],{encoding:"utf8",timeout:30000});
+        const lines=output.trim().split(/\r?\n/);
+        assert.throws(()=>B.parse(lines,1,["seconds"],true,true),/Trusted Roblox sandbox probe \(1\): deserialize.*fixture decode refused/);
+        assert.throws(()=>B.parse(lines,1,["seconds"],true),/Expected exactly one paired result/);
+        assert.throws(()=>B.script(1,false,true),/restricted trusted probe/);
+        assert.doesNotMatch(B.script(1,true),/SCAFFOLD_TRUSTED_PROBE_ERROR/);
+        assert.throws(()=>B.parse(["SCAFFOLD_TRUSTED_PROBE_ERROR sandbox-canary x\u0000\n::warning"],1,["seconds"],true,true),
+            e=>e.message.includes("sandbox-canary x  : :warning")&&!e.message.includes("\n"));
+    } finally { fs.rmSync(dir,{recursive:true,force:true}); }
+});

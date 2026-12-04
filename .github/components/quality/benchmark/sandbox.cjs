@@ -2,6 +2,7 @@
 
 // This module is built from accepted source and placed inside each restricted fixture.
 const probe = [
+    'local ok, detail = pcall(function()',
     'local workspace = game:GetService("Workspace")',
     'assert(workspace:FindFirstChild("__ScaffoldBenchmarkOutside") == nil, "sandbox exposed outside instances")',
     'assert(script.Parent:FindFirstChild("Subject") ~= nil, "sandbox cannot read its own module tree")',
@@ -11,7 +12,8 @@ const probe = [
     'end',
     'blocked(function() return game:GetService("HttpService"):GetSecret("__ScaffoldNonexistentBenchmarkCanary") end, "Network")',
     'blocked(function() return game:GetService("DataStoreService"):GetDataStore("__ScaffoldBenchmarkCanary") end, "DataStore")',
-    'return true',
+    'end)',
+    'return if ok then true else tostring(detail)',
 ].join("\n");
 const setup = [
     'assert(workspace.SandboxedInstanceMode == Enum.SandboxedInstanceMode.Experimental, "benchmark place must enable experimental sandboxing")',
@@ -27,6 +29,7 @@ const contain = [
     '  assert(fixture.Sandboxed and fixture.Capabilities:Contains(caps) and caps:Contains(fixture.Capabilities), "benchmark sandbox was not applied")',
 ];
 const verify = [
-    '  assert(require(fixture.SandboxProbe) == true, "benchmark sandbox probe failed")',
+    '  local proof = require(fixture.SandboxProbe)',
+    '  assert(proof == true, "benchmark sandbox probe failed: " .. tostring(proof))',
 ];
 module.exports={probe,setup,contain,verify};
