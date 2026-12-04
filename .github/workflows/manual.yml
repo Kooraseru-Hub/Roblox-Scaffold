@@ -6,10 +6,10 @@ on:
       target:
         description: Operation to run
         type: choice
-        options: [rehearse, releases, branches, pages, storage, roblox, devforum, maintenance-rehearse, labels, milestones, pr, branch, delete-pr, delete-branch, repair-pr-feedback, benchmark]
+        options: [rehearse, releases, branches, pages, storage, roblox, devforum, maintenance-rehearse, labels, milestones, pr, branch, delete-pr, delete-branch, repair-pr-feedback, benchmark, pr-benchmark]
         default: rehearse
       revision:
-        description: Exact current source SHA for live publication or maintenance
+        description: Exact current source SHA for publication, or reviewed candidate SHA for a PR benchmark
         type: string
       confirm_publication:
         description: Confirm live GitHub publication, storage, or maintenance
@@ -26,7 +26,7 @@ on:
         description: Approved DevForum snapshot digest
         type: string
       pr:
-        description: PR number for preview or feedback
+        description: PR number for preview, feedback or a paired benchmark
         type: number
         default: 0
       preview_branch:
@@ -105,3 +105,17 @@ jobs:
       ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
       RCLONE_OAUTH: ${{ secrets.RCLONE_OAUTH }}
       RCLONE_CLIENT_SECRET: ${{ secrets.RCLONE_CLIENT_SECRET }}
+  pr-benchmark:
+    if: inputs.target == 'pr-benchmark'
+    uses: ./.github/workflows/pr-benchmark.yml
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    with:
+      pr: ${{ format('{0}', inputs.pr) }}
+      revision: ${{ inputs.revision }}
+      confirm_private_destination: ${{ inputs.confirm_external }}
+    secrets:
+      ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
+      APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}

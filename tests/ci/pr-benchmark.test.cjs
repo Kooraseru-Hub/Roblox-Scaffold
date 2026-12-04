@@ -1,0 +1,93 @@
+"use strict";
+const {test} = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const B = require("../../.github/components/quality/benchmark/paired.cjs");
+const F = require("../../.github/components/quality/benchmark/feedback.cjs");
+const S = require("../../.github/components/quality/code-review/summary.cjs");
+
+const settings = {version:1,destination:{universeId:"101",placeId:"202"},placeVersion:"3",
+    source:"source/Example.luau",harness:"tests/benchmark/Pair.luau",pairs:4,metrics:["encode.ns"]};
+const context = {repository:"owner/repo",head:"a".repeat(40),base:"b".repeat(40),pr:"25",run:"40"};
+const wire = (index,engine="0.749") => ({
+    trial:index,engine,samples:B.order(index).map(side => ({side,metrics:{"encode.ns":side === "base" ? 10 : index % 2 ? 8 : 12}})),
+});
+const lines = row => ["normal log", "SCAFFOLD_PAIRED "+JSON.stringify(row)];
+
+test("configuration is explicit, bounded and accepted-source-relative", () => {
+    assert.deepEqual(B.config(settings),settings);
+    for(const bad of [{pairs:5},{harness:"tests/../trusted.luau"},{source:"config/tool"},{metrics:["<img>"]},
+        {metrics:["duplicate","duplicate"]},{allowForks:true},{destination:{universeId:101,placeId:"202"}}]) {
+        assert.throws(()=>B.config({...settings,...bad}), /Invalid trusted/);
+    }
+});
+
+test("each cloud task contains both revisions and order alternates", async () => {
+    const calls=[];
+    const bytes=Buffer.from("one combined fixture");
+    const session={runTask:async (model,script)=>{
+        assert.equal(model,bytes);
+        calls.push(script);
+        return lines(wire(calls.length));
+    }, statistics:()=>({tasks:calls.length})};
+    const result=await B.paired(session,bytes,settings);
+    assert.equal(calls.length,4);
+    assert.match(calls[0],/in \{"base", "head"\}/);
+    assert.match(calls[1],/in \{"head", "base"\}/);
+    assert.deepEqual(result.metrics,[{metric:"encode.ns",ratio:1,baseFirst:0.8,headFirst:1.2,orderSensitive:true}]);
+    assert.match(B.report({...result,...context}), /Order flips result/);
+});
+
+test("reject missing, duplicate, out-of-order, and cross-engine pairs", async () => {
+    assert.throws(()=>B.parse([],1,settings.metrics),/exactly one/);
+    assert.throws(()=>B.parse([...lines(wire(1)),...lines(wire(1))],1,settings.metrics),/exactly one/);
+    assert.throws(()=>B.parse(lines(wire(2)),1,settings.metrics),/Invalid or incomplete/);
+    const inverted=wire(1); inverted.samples.reverse();
+    assert.throws(()=>B.parse(lines(inverted),1,settings.metrics),/Invalid or incomplete/);
+    const invalid=wire(1); invalid.samples[0].metrics["encode.ns"]=0;
+    assert.throws(()=>B.parse(lines(invalid),1,settings.metrics),/Invalid or incomplete/);
+    let tasks=0;
+    const session={runTask:async ()=>lines(wire(++tasks, tasks === 1 ? "0.749" : "0.750")),statistics:()=>({tasks})};
+    await assert.rejects(B.paired(session,Buffer.alloc(0),settings),/engine version changed/);
+    assert.equal(tasks,2);
+});
+
+test("the existing summary is updated only for the exact current pair", async () => {
+    const body="<!-- template-ci:documentation-preview:v1 -->\n[Revision](https://github.com/owner/repo/commit/"+context.head+")";
+    const author={type:"Bot",login:"owner[bot]"};
+    let pull={state:"open",base:{ref:"source",sha:context.base,repo:{full_name:context.repository}},head:{sha:context.head,repo:{full_name:context.repository}}};
+    const output=[];
+    const api=async (method,endpoint,value)=>{
+        if(method==="PATCH"){output.push({endpoint,value});return;}
+        if(endpoint.includes("/pulls/"))return pull;
+        return [{id:1,body,user:{type:"User",login:"alice"}},{id:2,body,user:author}];
+    };
+    await F.publish(context,"source","owner",{version:1,...context},api,S.owned,"read-only");
+    assert.equal(output.length,1);
+    assert.match(output[0].endpoint,/comments\/2$/);
+    const next=output[0].value.body;
+    assert.equal(F.stored(next,context.head,context.base),context.run);
+    assert.equal(F.stored(next,context.head,"c".repeat(40)),null);
+    assert.equal(F.strip(next),body);
+    assert.equal(F.decorate(next,context),next);
+    pull={...pull,head:{...pull.head,sha:"d".repeat(40)}};
+    await assert.rejects(F.publish(context,"source","owner",{version:1,...context},api,S.owned,"read-only"),/no longer current/);
+    assert.equal(output.length,1);
+});
+
+test("private credentials are scoped to an accepted-source manual dispatch", () => {
+    const bench=fs.readFileSync(".github/workflows/pr-benchmark.yml","utf8");
+    const manual=fs.readFileSync(".github/workflows/manual.yml","utf8");
+    assert.match(manual,/inputs.target == 'pr-benchmark'[\s\S]*confirm_private_destination:.*confirm_external/);
+    assert.match(bench,/test "\$GITHUB_EVENT_NAME" = workflow_dispatch/);
+    assert.match(bench,/test "\$GITHUB_REF" = "refs\/heads\/\$CI_DEFAULT_BRANCH"/);
+    assert.match(bench,/if: needs\.admission\.outputs\.enabled == 'true'/);
+    const measure=bench.split("\n  measure:")[1].split("\n  feedback:")[0];
+    assert.match(measure,/environment: roblox-test/);
+    assert.match(measure,/git fetch --no-tags origin "refs\/pull\/\$BENCHMARK_PR\/head"/);
+    assert.doesNotMatch(measure,/git (checkout|switch)|APP_PRIVATE_KEY/);
+    assert.doesNotMatch(bench.split("\n  feedback:")[1],/ROBLOX_API_KEY/);
+    const gates=fs.readFileSync(".github/components/quality/benchmark/current.sh","utf8");
+    assert.match(gates,/\.head\.repo\.full_name == \$repo/);
+    assert.match(gates,/\.base\.sha == \$base and \.head\.sha == \$head/);
+});

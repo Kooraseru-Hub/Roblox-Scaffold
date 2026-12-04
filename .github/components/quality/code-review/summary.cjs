@@ -1,6 +1,7 @@
 "use strict";
 const { github } = require("../workflows/retry-read.cjs");
 const Badge=require("../reporting/badges.cjs");
+const Benchmark=require("../benchmark/feedback.cjs");
 const esc=v=>String(v).replace(/[&<>"\x27]/g,c=>"&#"+c.charCodeAt(0)+";");
 function centered(items){return '<div align="center">\n  '+items.join("\n  ")+'\n</div>';}
 function badge(theme,label,value,slot,icon,href){const image='<img alt="'+esc(label+": "+value)+'" src="'+esc(Badge.url(theme,{label,value,slot,icon}))+'">';return href?'<a href="'+esc(href)+'">'+image+'</a>':image;}
@@ -44,7 +45,7 @@ async function sync({repository,pr,sha,status,run,reviewResult,previewResult,the
   if(!/^[\w.-]+\/[\w.-]+$/.test(repository)||!/^\d+$/.test(pr)||!SHA.test(sha)||
     !["pending","success","failure"].includes(status)||(run&&!/^\d+$/.test(run)))throw Error("Invalid PR summary context");
   const base="/repos/"+repository;
-  const current=async()=>{const p=await request("GET",base+"/pulls/"+pr);return p.state==="open"&&p.head.sha===sha&&p.base.repo.full_name===repository;};
+  const current=async()=>{const p=await request("GET",base+"/pulls/"+pr);return p.state==="open"&&p.head.sha===sha&&p.base.repo.full_name===repository?p:null;};
   if(!await current())return;
   const list=await request("GET",base+"/issues/"+pr+"/comments?per_page=100",undefined,true);
   if(appSlug&&!/^[a-z0-9][a-z0-9-]*$/i.test(appSlug))throw Error("Invalid feedback App identity");
@@ -64,8 +65,12 @@ async function sync({repository,pr,sha,status,run,reviewResult,previewResult,the
     }catch{console.warn("::warning::Artifact inventory unavailable; summary retains validation status without artifact links");}
     for(const item of pages.flatMap(page=>page.jobs||[])){jobs.push(item);if(item.conclusion==="failure"&&typeof item.name==="string")failedJobs.push(item.name);}
   }
-  const body=preserve?prior.body:render({repository,sha,status,run,preview,reviewResult,previewResult,failedJobs,jobs,artifacts,theme:theme||await Badge.load(repository)});
-  if(!await current())return;
+  const generated=preserve?prior.body:render({repository,sha,status,run,preview,reviewResult,previewResult,failedJobs,jobs,artifacts,theme:theme||await Badge.load(repository)});
+  const active=await current();
+  if(!active)return;
+  const baseSha=active.base.sha;
+  const benchmarkRun=Benchmark.stored(prior?.body,sha,baseSha);
+  const body=benchmarkRun?Benchmark.decorate(generated,{repository,head:sha,base:baseSha,run:benchmarkRun}):Benchmark.strip(generated);
   if(previous){
     if(previous.body!==body)await request("PATCH",base+"/issues/comments/"+previous.id,{body});
   }else{
@@ -82,7 +87,7 @@ function api(method,endpoint,body,paginate=false,token){
   const result=output.trim()?JSON.parse(output):null;
   return paginate?result.flat():result;
 }
-module.exports={sync,render,deployed,owned};
+module.exports={sync,render,deployed,owned,api};
 if(require.main===module){
   const appSlug=process.env.SUMMARY_APP_SLUG;
   if(!appSlug){console.error("Missing authenticated feedback App identity");process.exitCode=1;}
