@@ -10,6 +10,7 @@ const METRIC = /^[a-z][a-z0-9_.-]{0,39}$/;
 const CONFIG = "config/pr-benchmark.json";
 const OUTPUT = "build/pr-benchmark";
 const PREFIX = "SCAFFOLD_PAIRED ";
+const DIAGNOSTIC = "SCAFFOLD_TRUSTED_PROBE_ERROR ";
 const git = (...args) => execFileSync("git", args, {maxBuffer: 16 * 1024 * 1024});
 const object = v => v && typeof v === "object" && !Array.isArray(v);
 const match = (pattern, v) => typeof v === "string" && pattern.test(v);
@@ -30,34 +31,50 @@ function config(data) {
 
 function order(index) { return index % 2 === 1 ? ["base","head"] : ["head","base"]; }
 
-function script(index, restricted=false) {
+function script(index, restricted=false, trustedProbe=false) {
     if (!Number.isInteger(index) || index < 1 || index > 16) throw Error("Invalid paired trial");
+    if(trustedProbe&&!restricted)throw Error("Diagnostics require a restricted trusted probe");
+    const phase = name => trustedProbe ? ['stage = "'+name+'"'] : [];
     const [first,second] = order(index);
-    return [
+    const lines = [
         'local input = (...)',
+        ...(trustedProbe ? ['local stage = "startup"', 'local ok, failure = pcall(function()'] : []),
+        ...phase("deserialize"),
         'local roots = game:GetService("SerializationService"):DeserializeInstancesAsync(input.BinaryInput)',
         'assert(#roots == 1 and roots[1].Name == "ScaffoldPairedBenchmark")',
         'local root = roots[1]',
         'local storage = game:GetService("ServerStorage")',
+        ...phase("sandbox-mode"),
         ...(restricted ? Sandbox.setup : []),
         'local result = {trial = '+index+', engine = version(), samples = {}}',
         'for _, side in {"'+first+'", "'+second+'"} do',
         '  local fixture = root:FindFirstChild(side)',
         '  assert(fixture and fixture:IsA("Folder"))',
+        ...phase("sandbox-container"),
         ...(restricted ? Sandbox.contain : []),
         '  fixture.Parent = storage',
+        ...phase("sandbox-canary"),
         ...(restricted ? Sandbox.verify : []),
+        ...phase("trusted-workload"),
         '  result.samples[#result.samples + 1] = {side = side, metrics = require(fixture.Harness).Run(fixture.Subject, '+index+')}',
         '  fixture:Destroy()',
         'end',
+        ...phase("result"),
         ...(restricted ? ['result.sandbox = "verified"'] : []),
         'print("'+PREFIX+'" .. game:GetService("HttpService"):JSONEncode(result))',
         'root:Destroy()',
         ...(restricted ? ['sentinel:Destroy()'] : []),
-    ].join("\n");
+        ...(trustedProbe ? ['end)', 'if not ok then print("'+DIAGNOSTIC+'" .. stage .. " " .. tostring(failure):sub(1,240)) end'] : []),
+    ];
+    return lines.join("\n");
 }
 
-function parse(lines, index, metrics, restricted=false) {
+function parse(lines, index, metrics, restricted=false, trustedProbe=false) {
+    if(trustedProbe){
+        const failure=lines.find(line=>typeof line==="string"&&line.startsWith(DIAGNOSTIC));
+        if(failure)throw Error("Trusted Roblox sandbox probe ("+index+"): "+
+            failure.slice(DIAGNOSTIC.length).replace(/[\u0000-\u001f\u007f]/g," ").replace(/::/g,": :").slice(0,260));
+    }
     const records = lines.filter(line => typeof line === "string" && line.startsWith(PREFIX));
     if (records.length !== 1 || records[0].length > 16384) throw Error("Expected exactly one paired result for trial "+index);
     const v = JSON.parse(records[0].slice(PREFIX.length));
@@ -108,10 +125,10 @@ function summarize(trials, metrics) {
     });
 }
 
-async function paired(session, bytes, settings, restricted=false) {
+async function paired(session, bytes, settings, restricted=false, trustedProbe=false) {
     const trials = [];
     for (let i=1; i<=settings.pairs; i++) {
-        const result = parse(await session.runTask(bytes,script(i,restricted)),i,settings.metrics,restricted);
+        const result = parse(await session.runTask(bytes,script(i,restricted,trustedProbe)),i,settings.metrics,restricted,trustedProbe);
         if (trials.length && result.engine !== trials[0].engine) throw Error("Roblox engine version changed between paired tasks");
         trials.push(result);
     }
@@ -159,7 +176,7 @@ async function rehearse(settings,root,env) {
     const {encode}=require(path.join(root,"roblox/model.cjs"));
     const {openBinary}=require(path.join(root,"benchmark/binary.cjs"));
     const session=await openBinary({destination:settings.destination,version:settings.placeVersion,maxTasks:4,timeoutMs:20*60000});
-    const result=await paired(session,rehearsalModel(encode),{pairs:4,metrics:["seconds"]},true);
+    const result=await paired(session,rehearsalModel(encode),{pairs:4,metrics:["seconds"]},true,true);
     result.verdict=Policy.verdict(result.trials,{seconds:5});
     fs.mkdirSync(OUTPUT,{recursive:true});
     fs.writeFileSync(path.join(OUTPUT,"sandbox-rehearsal.json"),JSON.stringify(result,null,2)+"\n",{flag:"wx"});
