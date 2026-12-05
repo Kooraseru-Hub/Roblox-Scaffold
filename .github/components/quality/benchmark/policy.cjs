@@ -85,10 +85,15 @@ function gh(method,endpoint,body=null,all=false) {
     const out=execFileSync("gh",args,{encoding:"utf8",input:body?JSON.stringify(body):undefined,timeout:60000,maxBuffer:16*1024*1024}).trim();
     return out?JSON.parse(out):null;
 }
+function acceptedBenchmarkEvent(env) {
+    return env.GITHUB_EVENT_NAME==="workflow_dispatch" ||
+        (env.GITHUB_EVENT_NAME==="workflow_run" && ID.test(env.BENCHMARK_CI_RUN||"") &&
+            env.BENCHMARK_EXTRA!=="true");
+}
 function reserve(p,env,api=gh,now=new Date()) {
     const repo=env.GITHUB_REPOSITORY,actor=env.GITHUB_ACTOR,extra=env.BENCHMARK_EXTRA==="true", b=env.BENCHMARK_BASE;
-    if(!REPO.test(repo||"")||env.GITHUB_EVENT_NAME!=="workflow_dispatch"||env.GITHUB_REF!=="refs/heads/"+env.CI_DEFAULT_BRANCH||
-        env.GITHUB_SHA!==b)throw Error("Expected a trusted default-branch benchmark dispatch");
+    if(!REPO.test(repo||"")||!acceptedBenchmarkEvent(env)||env.GITHUB_REF!=="refs/heads/"+env.CI_DEFAULT_BRANCH||
+        env.GITHUB_SHA!==b)throw Error("Expected authorized benchmark execution from accepted source");
     const root="repos/"+repo;
     if(extra&&(env.BENCHMARK_CI_RUN||!actor||!(/^[a-z0-9-]+$/i.test(actor))||
         !permission(api("GET",root+"/collaborators/"+actor+"/permission"))))throw Error("Extra pairs require a maintainer dispatch for the exact candidate");
@@ -136,4 +141,4 @@ function main(env=process.env){
     fs.writeFileSync("build/pr-benchmark/reservation.json",JSON.stringify(entry)+"\n",{flag:"wx"});
 }
 if(require.main===module){try{main();}catch(e){console.error(e.message);process.exitCode=1;}}
-module.exports={FILE,MARK,ISSUE,config,local,mode,parse,parseStatus,statusReceipt,allow,verdict,reserve};
+module.exports={FILE,MARK,ISSUE,config,local,mode,parse,parseStatus,statusReceipt,allow,verdict,reserve,acceptedBenchmarkEvent};

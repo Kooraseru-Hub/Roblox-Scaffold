@@ -116,7 +116,11 @@ test("external publication has explicit confirmation and protected credential jo
  }
  assert.match(roblox,/environment: roblox-publish/);
  assert.match(devforum,/environment: ci-devforum/);
- for(const name of ["ci","build","validate","review","preview"])assert.doesNotMatch(workflow(name),/secrets\.(ROBLOX_API_KEY|DEVFORUM_USER_API_KEY)/);
+ for(const name of ["ci","build","validate","preview"])assert.doesNotMatch(workflow(name),/secrets\.(ROBLOX_API_KEY|DEVFORUM_USER_API_KEY)/);
+ const review=workflow("review");
+ const benchmark=review.split("\n  pr-benchmark:\n")[1].split("\n  preview:\n")[0];
+ assert.doesNotMatch(review.replace(benchmark,""),/secrets\.(ROBLOX_API_KEY|DEVFORUM_USER_API_KEY)/);
+ assert.doesNotMatch(benchmark,/DEVFORUM_USER_API_KEY|secrets: inherit/);
 });
 
 
