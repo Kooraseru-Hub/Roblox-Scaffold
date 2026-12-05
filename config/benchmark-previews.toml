@@ -1,5 +1,0 @@
-# Benchmark SVGs use the shared Pages project independently of documentation previews.
-[github.previews]
-enabled = true
-shared = true
-retention_days = 14
