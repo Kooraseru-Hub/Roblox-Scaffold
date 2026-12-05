@@ -73,6 +73,10 @@ jobs:
     name: Paired Roblox benchmark
     needs: [resolve, benchmark-access]
     if: needs.benchmark-access.outputs.allowed == 'true'
+    concurrency:
+      group: pr-benchmark-${{ needs.resolve.outputs.pr }}
+      queue: max
+      cancel-in-progress: false
     uses: ./.github/workflows/pr-benchmark.yml
     permissions:
       actions: read
@@ -88,8 +92,8 @@ jobs:
       ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
   preview:
     name: deploy preview
-    needs: [resolve, benchmark-access, pr-benchmark]
-    if: always() && !cancelled() && needs.resolve.outputs.pr != '' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository
+    needs: resolve
+    if: needs.resolve.outputs.pr != '' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment:
@@ -103,8 +107,6 @@ jobs:
       actions: read
       contents: read
       pull-requests: write
-    outputs:
-      benchmark_image: ${{ steps.benchmark-chart.outputs.image }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -120,65 +122,6 @@ jobs:
           config: config/targets.toml
         env:
           PR_NUMBER: ${{ needs.resolve.outputs.pr }}
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        if: steps.preview-settings.outputs.enabled == 'true'
-        with:
-          name: documentation-preview
-          run-id: ${{ github.event.workflow_run.id }}
-          github-token: ${{ github.token }}
-          path: build/preview-candidate
-      - name: create repository-scoped feedback App token
-        id: app
-        if: steps.preview-settings.outputs.enabled == 'true'
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
-        with:
-          client-id: ${{ vars.APP_CLIENT_ID || vars.APP_ID }}
-          private-key: ${{ secrets.APP_PRIVATE_KEY }}
-          permission-pull-requests: write
-      - uses: Kooraseru-Hub/CI-Packages/packages/documentation/preview@ce2256585575cad6d1d807b8d4291036097e2687
-        if: steps.preview-settings.outputs.enabled == 'true'
-        with:
-          mode: native
-          config: config/targets.toml
-          directory: build/preview-candidate
-        env:
-          GH_TOKEN: ${{ steps.app.outputs.token }}
-          PREVIEW_APP_SLUG: ${{ steps.app.outputs.app-slug }}
-          GH_LEGACY_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ needs.resolve.outputs.pr }}
-          REQUEST_SHA: ${{ needs.resolve.outputs.sha }}
-          CI_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_PAGES_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        if: ${{ !cancelled() && needs.pr-benchmark.outputs.comparison != '' }}
-        with:
-          artifact-ids: ${{ needs.pr-benchmark.outputs.comparison }}
-          path: build/pr-benchmark
-          merge-multiple: true
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        if: ${{ !cancelled() && needs.pr-benchmark.outputs.comparison != '' }}
-        with:
-          repository: Kooraseru-Hub/CI-Packages
-          ref: ce2256585575cad6d1d807b8d4291036097e2687
-          path: build/ci-packages
-          persist-credentials: false
-      - name: Publish the benchmark SVG using the shared preview project
-        id: benchmark-chart
-        if: ${{ !cancelled() && needs.pr-benchmark.outputs.comparison != '' }}
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-          BENCHMARK_PR: ${{ needs.resolve.outputs.pr }}
-          BENCHMARK_BASE: ${{ needs.benchmark-access.outputs.base }}
-          BENCHMARK_HEAD: ${{ needs.benchmark-access.outputs.head }}
-          CI_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_PAGES_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-        run: |
-          set -euo pipefail
-          bash .github/components/quality/benchmark/current.sh
-          node .github/components/quality/benchmark/publish-chart.cjs
   feedback:
     name: publish PR feedback
     needs: [resolve, preview, benchmark-access, pr-benchmark]
@@ -201,6 +144,12 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: '24'
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: Kooraseru-Hub/Template
+          ref: 46f175c2578ed05f7eb08476a4a7dc4a18c07fef
+          path: build/benchmark-template
+          persist-credentials: false
       - run: node dependencies/packages/core/dependencyLoader/index.ts --only tools.reporting
       - name: inspect app installation
         id: installation
@@ -230,6 +179,24 @@ jobs:
           CI_RUN_ID: ${{ needs.resolve.outputs.run }}
           PREVIEW_RESULT: ${{ needs.resolve.outputs.status != 'pending' && needs.preview.result || '' }}
         run: node .github/components/quality/code-review/summary.cjs
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        if: ${{ !cancelled() && steps.app.outcome == 'success' && needs.pr-benchmark.outputs.comparison != '' }}
+        with:
+          artifact-ids: ${{ needs.pr-benchmark.outputs.comparison }}
+          path: build/pr-benchmark
+          merge-multiple: true
+      - name: Add Roblox measurements to the existing PR summary
+        if: ${{ !cancelled() && steps.app.outcome == 'success' && needs.pr-benchmark.outputs.comparison != '' }}
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          GH_READ_TOKEN: ${{ github.token }}
+          BENCHMARK_ARTIFACT: ${{ needs.pr-benchmark.outputs.comparison }}
+          BENCHMARK_APP: ${{ steps.installation.outputs.slug }}
+          CI_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          BENCHMARK_PR: ${{ needs.resolve.outputs.pr }}
+          BENCHMARK_BASE: ${{ needs.benchmark-access.outputs.base }}
+          BENCHMARK_HEAD: ${{ needs.benchmark-access.outputs.head }}
+        run: node build/benchmark-template/.github/components/quality/benchmark/feedback.cjs
       - name: replace native review comments
         if: needs.resolve.outputs.status != 'pending'
         id: publish
@@ -255,25 +222,6 @@ jobs:
           REVIEW_RESULT: failure
           PREVIEW_RESULT: ${{ needs.preview.result }}
         run: node .github/components/quality/code-review/summary.cjs
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        if: needs.pr-benchmark.outputs.comparison != ''
-        with:
-          artifact-ids: ${{ needs.pr-benchmark.outputs.comparison }}
-          path: build/pr-benchmark
-          merge-multiple: true
-      - name: Add Roblox measurements to the existing PR summary
-        if: needs.pr-benchmark.outputs.comparison != ''
-        env:
-          GH_TOKEN: ${{ steps.app.outputs.token }}
-          GH_READ_TOKEN: ${{ github.token }}
-          BENCHMARK_IMAGE: ${{ needs.preview.outputs.benchmark_image }}
-          BENCHMARK_ARTIFACT: ${{ needs.pr-benchmark.outputs.comparison }}
-          BENCHMARK_APP: ${{ steps.installation.outputs.slug }}
-          CI_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-          BENCHMARK_PR: ${{ needs.resolve.outputs.pr }}
-          BENCHMARK_BASE: ${{ needs.benchmark-access.outputs.base }}
-          BENCHMARK_HEAD: ${{ needs.benchmark-access.outputs.head }}
-        run: node .github/components/quality/benchmark/feedback.cjs
   resolve-closure:
     name: Verify closed pull request
     if: github.event_name == 'workflow_run' && github.event.action == 'completed' && github.event.workflow_run.conclusion == 'success' && endsWith(github.event.workflow_run.display_title, ' · closed')

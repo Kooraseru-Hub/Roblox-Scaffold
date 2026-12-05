@@ -4,7 +4,7 @@ const {join} = require("node:path");
 const {tmpdir} = require("node:os");
 const {execFileSync} = require("node:child_process");
 const {render,api,deployed,owned} = require("./summary.cjs");
-const Benchmark = require("../benchmark/feedback.cjs");
+
 const Badge = require("../reporting/badges.cjs");
 const id = /^[1-9][0-9]{0,19}$/;
 const sha = /^[a-f0-9]{40}$/;
@@ -18,7 +18,7 @@ function matching(run, pull) {
             run.display_title?.startsWith("PR #" + pull.number + " · "));
 }
 
-async function preview({repository,pr,ciRun,benchmarkRun,theme}, request=api, download=readReceipt) {
+async function preview({repository,pr,ciRun,benchmarkRun,theme}, request=api, download=readReceipt, benchmark) {
     if (!repo.test(repository||"")||!id.test(pr||"")||ciRun&&!id.test(ciRun)||benchmarkRun&&!id.test(benchmarkRun))
         throw Error("Expected a repository, a PR number, and optional numeric run IDs.");
     const root="/repos/"+repository;
@@ -41,19 +41,22 @@ async function preview({repository,pr,ciRun,benchmarkRun,theme}, request=api, do
     const style=theme||await Badge.load(repository);
     let body=render({repository,pr,sha:head,status,run:runId,preview:deployed(prior?.body,repository,head),
         jobs,artifacts,theme:style,failedJobs:jobs.filter(j=>j.conclusion==="failure").map(j=>j.name)});
-    body = Benchmark.restore(body,prior?.body,head,base);
+    if (!benchmark && (benchmarkRun || prior)) {
+        benchmark = require(require("node:path").resolve("build/benchmark-template/.github/components/quality/benchmark/feedback.cjs"));
+    }
+    if (benchmark) body = benchmark.restore(body,prior?.body,head,base);
     if (benchmarkRun) {
         const info=await read("/actions/runs/"+benchmarkRun);
         if (info?.status!=="completed"||!["workflow_run","workflow_dispatch"].includes(info.event)||
             ![".github/workflows/review.yml",".github/workflows/manual.yml"].includes(info.path))
             throw Error("Choose a completed PR Follow-up or Manual benchmark run.");
         const files=(await read("/actions/runs/"+benchmarkRun+"/artifacts?per_page=100",true)).flatMap(p=>p.artifacts||[]);
-        const artifact=files.find(a=>!a.expired&&a.name==="pr-benchmark-comparison-"+info.run_attempt);
+        const artifact=files.find(a=>!a.expired&&a.name==="pr-benchmark-"+pr+"-"+benchmarkRun+"-"+info.run_attempt);
         if (!artifact||!id.test(String(artifact.id))) throw Error("The selected run has no paired comparison artifact.");
         const receipt=download(repository,benchmarkRun,artifact.name);
         if (receipt?.version!==1||receipt.repository!==repository||receipt.pr!==pr||receipt.head!==head||
-            receipt.run!==benchmarkRun||!sha.test(receipt.base)) throw Error("Comparison does not belong to this PR head.");
-        body=Benchmark.decorate(body,{repository,head,base:receipt.base,run:benchmarkRun,
+            receipt.run!==benchmarkRun||receipt.attempt!==String(info.run_attempt)||!sha.test(receipt.base)) throw Error("Comparison does not belong to this PR head.");
+        body=benchmark.decorate(body,{repository,head,base:receipt.base,run:benchmarkRun,
             receipt,theme:style,historical:receipt.base!==base,artifact:artifact.id});
     }
     const latest=await read("/pulls/"+pr);

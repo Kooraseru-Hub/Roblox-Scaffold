@@ -117,7 +117,7 @@ jobs:
         run: python3 .github/components/distribution/source-targets.py
   publish:
     name: Publish accepted source
-    needs: [required, shared-app, destinations]
+    needs: [required, shared-app, destinations, benchmark]
     if: github.ref_name == github.event.repository.default_branch
     uses: ./.github/workflows/github.yml
     permissions:
@@ -126,6 +126,7 @@ jobs:
       id-token: write
     with:
       target: source
+      benchmark_publication: ${{ needs.benchmark.outputs.publication }}
       source_targets: ${{ needs.destinations.outputs.targets }}
       revision: ${{ github.sha }}
       confirmed: true
