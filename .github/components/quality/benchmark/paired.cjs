@@ -32,11 +32,11 @@ function config(data) {
 
 function order(index) { return index % 2 === 1 ? ["base","head"] : ["head","base"]; }
 
-function script(index, restricted=false, trustedProbe=false, sourceOnly=false) {
+function script(index, restricted=false, trustedProbe=false) {
     if (!Number.isInteger(index) || index < 1 || index > 16) throw Error("Invalid paired trial");
     if(trustedProbe&&!restricted)throw Error("Diagnostics require a restricted trusted probe");
     const phase = name => trustedProbe ? ['stage = "'+name+'"'] : [];
-    const sides = sourceOnly ? ["head"] : order(index);
+    const [first,second] = order(index);
     const lines = [
         'local input = (...)',
         ...(trustedProbe ? ['local stage = "startup"', 'local ok, failure = pcall(function()'] : []),
@@ -48,7 +48,7 @@ function script(index, restricted=false, trustedProbe=false, sourceOnly=false) {
         ...phase("sandbox-mode"),
         ...(restricted ? Sandbox.setup : []),
         'local result = {trial = '+index+', engine = version(), samples = {}}',
-        'for _, side in {'+sides.map(side => JSON.stringify(side)).join(", ")+'} do',
+        'for _, side in {"'+first+'", "'+second+'"} do',
         '  local fixture = root:FindFirstChild(side)',
         '  assert(fixture and fixture:IsA("Folder"))',
         ...phase("sandbox-container"),
@@ -70,7 +70,7 @@ function script(index, restricted=false, trustedProbe=false, sourceOnly=false) {
     return lines.join("\n");
 }
 
-function parse(lines, index, metrics, restricted=false, trustedProbe=false, sourceOnly=false) {
+function parse(lines, index, metrics, restricted=false, trustedProbe=false) {
     if(trustedProbe){
         const failure=lines.find(line=>typeof line==="string"&&line.startsWith(DIAGNOSTIC));
         if(failure)throw Error("Trusted Roblox sandbox probe ("+index+"): "+
@@ -80,8 +80,8 @@ function parse(lines, index, metrics, restricted=false, trustedProbe=false, sour
     if (records.length !== 1 || records[0].length > 16384) throw Error("Expected exactly one paired result for trial "+index);
     const v = JSON.parse(records[0].slice(PREFIX.length));
     if (!exact(v, restricted ? ["trial","engine","samples","sandbox"] : ["trial","engine","samples"]) || (restricted&&v.sandbox!=="verified") || v.trial !== index || !match(/^[0-9A-Za-z._-]{1,100}$/,v.engine)
-        || !Array.isArray(v.samples) || v.samples.length !== (sourceOnly ? 1 : 2) || v.samples.some((row,i) =>
-            !exact(row,["side","metrics"]) || row.side !== (sourceOnly ? "head" : order(index)[i]) || !exact(row.metrics,metrics)
+        || !Array.isArray(v.samples) || v.samples.length !== 2 || v.samples.some((row,i) =>
+            !exact(row,["side","metrics"]) || row.side !== order(index)[i] || !exact(row.metrics,metrics)
             || Object.values(row.metrics).some(x => typeof x !== "number" || !Number.isFinite(x) || x <= 0)))
         throw Error("Invalid or incomplete paired result for trial "+index);
     return v;
@@ -102,7 +102,7 @@ function model(settings,base,head,{encode,readTree},restricted=false,sourceOnly=
         ["Harness",harness()],["Subject",readTree(revision,settings.source,"Subject")],
         ...(restricted ? [["SandboxProbe",{name:"SandboxProbe",source:Sandbox.probe,children:new Map()}]] : []),
     ])});
-    return encode({name:"ScaffoldPairedBenchmark",children:new Map([...(sourceOnly ? [] : [["base",fixture("base",base)]]),["head",fixture("head",head)]])});
+    return encode({name:"ScaffoldPairedBenchmark",children:new Map([["base",fixture("base",base)],["head",fixture("head",head)]])});
 }
 
 const median = values => {
@@ -126,15 +126,15 @@ function summarize(trials, metrics) {
     });
 }
 
-async function paired(session, bytes, settings, restricted=false, trustedProbe=false, sourceOnly=false) {
+async function paired(session, bytes, settings, restricted=false, trustedProbe=false) {
     const trials = [];
     for (let i=1; i<=settings.pairs; i++) {
-        const result = parse(await session.runTask(bytes,script(i,restricted,trustedProbe,sourceOnly)),i,settings.metrics,restricted,trustedProbe,sourceOnly);
+        const result = parse(await session.runTask(bytes,script(i,restricted,trustedProbe)),i,settings.metrics,restricted,trustedProbe);
         if (trials.length && result.engine !== trials[0].engine) throw Error("Roblox engine version changed between paired tasks");
         trials.push(result);
     }
     if (session.statistics().tasks !== settings.pairs) throw Error("Unexpected task count");
-    return {trials,...(sourceOnly ? {} : {metrics:summarize(trials,settings.metrics)}),engine:trials[0].engine};
+    return {trials,metrics:summarize(trials,settings.metrics),engine:trials[0].engine};
 }
 
 function report(result) {
@@ -221,9 +221,13 @@ async function main(env = process.env) {
         const {openBinary} = require(path.join(root,"benchmark/binary.cjs"));
         const session = await openBinary({env,destination:settings.destination,version:settings.placeVersion,
             maxTasks:settings.pairs,timeoutMs:51*60000});
+        // Run the same two isolated fixtures as the comparison. Both revisions are accepted
+        // source here. Use the source sample in each task and retain the control measurement.
+        const { trials, engine } = await paired(session,bytes,settings);
         const result = {version:1,scope:"source",head,repository:env.GITHUB_REPOSITORY,
-            run:env.GITHUB_RUN_ID,attempt:env.GITHUB_RUN_ATTEMPT,started:session.started,
-            ...await paired(session,bytes,settings,false,false,true)};
+            run:env.GITHUB_RUN_ID,attempt:env.GITHUB_RUN_ATTEMPT,started:session.started,engine,
+            trials:trials.map(trial => ({...trial,samples:trial.samples.filter(sample => sample.side === "head"),
+                control:trial.samples.find(sample => sample.side === "base")}))};
         const directory = "build/source-benchmark";
         fs.mkdirSync(directory,{recursive:true});
         fs.writeFileSync(path.join(directory,"result.json"),JSON.stringify(result,null,2)+"\n",{flag:"wx"});
