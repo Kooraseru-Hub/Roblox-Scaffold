@@ -32,6 +32,10 @@ on:
       preview_branch:
         description: Branch name for preview or retirement
         type: string
+      benchmark_extra:
+        description: Request another batch for an already benchmarked PR head
+        type: boolean
+        default: false
       ci_run:
         description: Completed PR run ID for feedback recovery
         type: string
@@ -89,6 +93,7 @@ jobs:
       actions: read
       contents: read
       pull-requests: write
+      statuses: write
     with:
       pr: ${{ format('{0}', inputs.pr) }}
       ci_run: ${{ inputs.ci_run }}
@@ -116,3 +121,20 @@ jobs:
     with:
       pr: ${{ format('{0}', inputs.pr) }}
       head: ${{ inputs.revision }}
+  pr-benchmark:
+    name: Paired Roblox benchmark
+    needs: benchmark-access
+    if: inputs.target == 'pr-benchmark' && needs.benchmark-access.outputs.allowed == 'true'
+    uses: ./.github/workflows/pr-benchmark.yml
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+      statuses: write
+    with:
+      pr: ${{ format('{0}', inputs.pr) }}
+      base: ${{ needs.benchmark-access.outputs.base }}
+      head: ${{ needs.benchmark-access.outputs.head }}
+      extra: ${{ inputs.benchmark_extra }}
+    secrets:
+      ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}

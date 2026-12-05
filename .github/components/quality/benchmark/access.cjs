@@ -106,15 +106,25 @@ function gh(endpoint, all = false) {
 }
 
 function main(env = process.env) {
+    const requirePair = process.argv[2] === "require";
     let result;
     try {
-        result = decide({repo: env.GITHUB_REPOSITORY, ref: env.GITHUB_REF, branch: env.DEFAULT_BRANCH,
-            event: env.GITHUB_EVENT_NAME, pr: env.PR, base: env.GITHUB_SHA, head: env.HEAD_SHA, ci: env.CI_RUN,
+        result = decide({repo: env.GITHUB_REPOSITORY, ref: env.GITHUB_REF, branch: requirePair ? env.CI_DEFAULT_BRANCH : env.DEFAULT_BRANCH,
+            event: env.GITHUB_EVENT_NAME, pr: requirePair ? env.BENCHMARK_PR : env.PR, base: env.GITHUB_SHA,
+            head: requirePair ? env.BENCHMARK_HEAD : env.HEAD_SHA,
+            ci: requirePair ? env.BENCHMARK_CI_RUN : env.CI_RUN,
             runId: env.GITHUB_RUN_ID, attempt: env.GITHUB_RUN_ATTEMPT}, gh);
     } catch {
         result = deny("GitHub could not verify PR state or repository roles. No benchmark was authorized.");
     }
     const summary = "**" + (result.allowed ? "Continue" : "Block") + ":** " + result.reason + "\n";
+    if (requirePair) {
+        if (!result.allowed || result.base !== env.BENCHMARK_BASE || result.head !== env.BENCHMARK_HEAD) {
+            console.error(result.allowed ? "The benchmark pair changed." : result.reason);
+            process.exitCode = 1;
+        }
+        return;
+    }
     appendFileSync(env.GITHUB_STEP_SUMMARY, summary);
     appendFileSync(env.GITHUB_OUTPUT, "allowed=" + result.allowed + "\nbase=" + (result.base ?? "") +
         "\nhead=" + (result.head ?? "") + "\n");

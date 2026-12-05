@@ -19,6 +19,8 @@ on:
         required: false
       CLOUDFLARE_PAGES_API_TOKEN:
         required: false
+      ROBLOX_API_KEY:
+        required: false
 permissions: {}
 env:
   CLOUDFLARE_PAGES_PROJECT: ${{ vars.CLOUDFLARE_PAGES_PROJECT }}
@@ -67,6 +69,23 @@ jobs:
       pr: ${{ needs.resolve.outputs.pr }}
       head: ${{ needs.resolve.outputs.sha }}
       ci_run: ${{ needs.resolve.outputs.run }}
+  pr-benchmark:
+    name: Paired Roblox benchmark
+    needs: [resolve, benchmark-access]
+    if: needs.benchmark-access.outputs.allowed == 'true'
+    uses: ./.github/workflows/pr-benchmark.yml
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+      statuses: write
+    with:
+      pr: ${{ needs.resolve.outputs.pr }}
+      base: ${{ needs.benchmark-access.outputs.base }}
+      head: ${{ needs.benchmark-access.outputs.head }}
+      ci_run: ${{ needs.resolve.outputs.run }}
+    secrets:
+      ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
   preview:
     name: deploy preview
     needs: resolve

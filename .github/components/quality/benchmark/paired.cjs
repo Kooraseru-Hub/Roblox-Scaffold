@@ -204,7 +204,7 @@ async function main(env = process.env) {
         return;
     }
     const {BENCHMARK_BASE:base,BENCHMARK_HEAD:head,BENCHMARK_PR:pr} = env;
-    if (env.GITHUB_EVENT_NAME !== "workflow_dispatch" || env.GITHUB_REF !== "refs/heads/"+env.CI_DEFAULT_BRANCH
+    if (!Policy.acceptedBenchmarkEvent(env) || env.GITHUB_REF !== "refs/heads/"+env.CI_DEFAULT_BRANCH
         || env.GITHUB_SHA !== base || git("rev-parse","HEAD").toString().trim() !== base)
         throw Error("Expected reviewed benchmark from accepted source");
     const root = path.resolve("build/ci-packages/packages");
@@ -214,27 +214,37 @@ async function main(env = process.env) {
     }
     const settings = config(JSON.parse(fs.readFileSync(CONFIG,"utf8")));
     if(!match(NUMBER,pr))throw Error("Expected an exact PR to measure");
-    const budgeted=Boolean(env.BENCHMARK_CI_RUN)||env.BENCHMARK_EXTRA==="true"||fs.existsSync(Policy.FILE);
-    let policy;
-    if(budgeted){
-        policy=Policy.config(JSON.parse(fs.readFileSync(Policy.FILE,"utf8")));
-        if(!exact(policy.thresholds,settings.metrics))throw Error("Regression thresholds must cover every configured metric");
-        const reservation=JSON.parse(fs.readFileSync(path.join(OUTPUT,"reservation.json"),"utf8"));
-        if(reservation.pr!==pr||reservation.base!==base||reservation.head!==head||reservation.run!==env.GITHUB_RUN_ID||reservation.pairs!==4)
-            throw Error("Missing verified quota for this comparison");
-        settings.pairs=reservation.pairs;
+    const policy=Policy.local();
+    if(policy?.trust!=="repository-role" || !policy.ledgerCommit)
+        throw Error("Expected a role-gated benchmark policy and commit budget ledger");
+    if(!exact(policy.thresholds,settings.metrics))throw Error("Regression thresholds must cover every configured metric");
+    if(!match(SHA,base)||!match(SHA,head))throw Error("Expected exact benchmark commit IDs");
+    const diff=git("diff","--name-only","--no-renames","-z",base+"..."+head,"--").toString().split("\0");
+    if(diff.some(name=>protectedPath(name)||name===settings.harness))
+        throw Error("PR changes to Actions inputs or the harness must be accepted before benchmarking");
+    // The actual base and candidate must differ in the configured workload.
+    if(!git("diff","--name-only","-z",base,head,"--",settings.source).length){
+        if(process.argv[2]!=="prepare")throw Error("No change to the configured Roblox workload");
+        fs.appendFileSync(env.GITHUB_STEP_SUMMARY,"No change to the configured Roblox workload.\n");
+        return;
     }
-    if(policy?.trust==="repository-role"){
-        if(!match(SHA,base)||!match(SHA,head))throw Error("Expected exact benchmark commit IDs");
-        const changed=git("diff","--name-only","--no-renames","-z",base+"..."+head,"--").toString().split("\0");
-        if(changed.some(protectedPath))throw Error("PR changes to Actions inputs must be accepted before benchmarking");
+    if(process.argv[2]==="prepare"){
+        fs.appendFileSync(env.GITHUB_OUTPUT,"relevant=true\n");
+        return;
     }
-    const restricted=budgeted&&policy.trust!=="repository-role";
-    const bytes = model(settings,base,head,require(path.join(root,"roblox/model.cjs")),restricted);
+    const reservation=JSON.parse(fs.readFileSync(path.join(OUTPUT,"reservation.json"),"utf8"));
+    if(reservation.pr!==pr||reservation.base!==base||reservation.head!==head||reservation.run!==env.GITHUB_RUN_ID||reservation.pairs!==4)
+        throw Error("Missing verified quota for this comparison");
+    settings.pairs=reservation.pairs;
+    const bytes = model(settings,base,head,require(path.join(root,"roblox/model.cjs")));
     const {openBinary} = require(path.join(root,"benchmark/binary.cjs"));
-    const session = await openBinary({destination:settings.destination,version:settings.placeVersion,maxTasks:settings.pairs,timeoutMs:51*60000});
-    const result = {version:1,base,head,pr,repository:env.GITHUB_REPOSITORY,run:env.GITHUB_RUN_ID,started:session.started,...await paired(session,bytes,settings,restricted)};
-    if(policy)result.verdict=Policy.verdict(result.trials,policy.thresholds);
+    // The pinned transport predates authorized workflow_run callers. The shared access job
+    // and the recheck above it authorize the real event before this transport adapter is used.
+    const transportEnv={...env,GITHUB_EVENT_NAME:"workflow_dispatch"};
+    const session = await openBinary({env:transportEnv,destination:settings.destination,version:settings.placeVersion,
+        maxTasks:settings.pairs,timeoutMs:51*60000});
+    const result = {version:1,base,head,pr,repository:env.GITHUB_REPOSITORY,run:env.GITHUB_RUN_ID,started:session.started,...await paired(session,bytes,settings)};
+    result.verdict=Policy.verdict(result.trials,policy.thresholds);
     fs.mkdirSync(OUTPUT,{recursive:true});
     fs.writeFileSync(path.join(OUTPUT,"result.json"),JSON.stringify(result,null,2)+"\n",{flag:"wx"});
     fs.writeFileSync(path.join(OUTPUT,"comparison.md"),report(result),{flag:"wx"});

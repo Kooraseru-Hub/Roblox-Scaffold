@@ -1,25 +1,20 @@
-# Scaffold PR benchmark checks
+# Scaffold PR benchmarks
 
-Scaffold inherits **Benchmark Access** from Template. PR Follow-up evaluates it after successful
-CI and reports **Continue** or **Block** for the exact source and candidate pair. The automatic
-path requires Triage or higher. **Manual → pr-benchmark** checks the supplied PR number and
-head SHA and requires Write or higher. Changes to Actions, configuration, or CI tooling are
-not eligible before merge. See the [shared policy](../../.github/components/quality/benchmark/README.md).
+Scaffold inherits [Benchmark Access](../../.github/components/quality/benchmark/README.md) from
+Template. After green PR CI, **PR Follow-up** checks Triage+ and runs the paired Roblox comparison
+for the exact source and candidate if the configured workload changed. **Manual → pr-benchmark**
+takes the PR number and exact head in `revision`, and checks Write+. Use `benchmark_extra` when
+intentionally requesting more pairs. Both use the existing organization `ROBLOX_API_KEY`; there
+is no new key, GitHub environment, service, or sandbox toggle.
 
-The access check uses only GitHub's built-in token. It has no credentialed job, environment
-approval, or Roblox sandbox toggle. **Continue** means GitHub authorized the pair, not that
-Roblox ran the benchmark.
+The runner rechecks access and both commits before reserving four pairs against the existing
+repository quota. It fetches candidate Git objects without checking out or running candidate
+code on the GitHub runner. The accepted source supplies tooling, destination, and harness.
+Changes to Actions, CI dependencies, configuration, or the harness block a run until accepted.
+Only the configured private root and saved version are used. No place version gets published.
 
-The **Paired Luau benchmark** in normal PR CI is a separate advisory comparison of the
-example under standalone Luau. It is not a Roblox Engine test.
-
-## Roblox Engine workload
-
-The existing engine fixture uses `source/Example.luau` and the accepted-source
-`tests/ci/fixtures/paired-example.luau` harness. The harness measures the Roblox Instance API,
-returns `example.seconds`, and checks the module's result. For a real comparison, each of four
-engine tasks must run both validated revisions on the same worker, with base-first and head-first
-order alternating between tasks. A standalone or mocked run is not evidence of that result.
-
-The old environment-backed automatic path and sandbox-only probe are not wired into PR Follow-up.
-Roblox Open Cloud requires its own authentication to submit the engine task.
+The Scaffold example uses `source/Example.luau` and `tests/ci/fixtures/paired-example.luau`.
+Each Roblox task invokes the same Instance API workload for both revisions, alternating order.
+See the **Paired Roblox benchmark** job summary and its comparison artifact. The **Paired
+Benchmark** status describes an actual result on the exact candidate, not permission alone.
+The standalone Luau job is advisory and does not verify the Roblox Engine path.

@@ -6,4 +6,4 @@ current="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$CI_DEFAULT_BRANCH" --
 [[ "$current" == "$BENCHMARK_BASE" ]] || { echo "::error::Accepted source moved; review and dispatch again."; exit 1; }
 gh api "repos/$GITHUB_REPOSITORY/pulls/$BENCHMARK_PR" | jq -e \
   --arg repo "$GITHUB_REPOSITORY" --arg base "$BENCHMARK_BASE" --arg head "$BENCHMARK_HEAD" --arg branch "$CI_DEFAULT_BRANCH" \
-  '.state == "open" and .head.repo.full_name == $repo and .base.repo.full_name == $repo and .base.ref == $branch and .base.sha == $base and .head.sha == $head' >/dev/null
+  '.state == "open" and .draft == false and .head.repo.full_name == $repo and .base.repo.full_name == $repo and .base.ref == $branch and .base.sha == $base and .head.sha == $head' >/dev/null

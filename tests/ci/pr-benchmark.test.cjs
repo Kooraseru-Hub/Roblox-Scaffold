@@ -84,3 +84,32 @@ test("the example engine harness is checked with Roblox definitions", () => {
     const mounted = mountedSources(map, process.cwd());
     assert.ok(mounted.has(path.resolve("tests/ci/fixtures/paired-example.luau")));
 });
+
+test("the two authorized entry points use the same existing key and never the candidate checkout", () => {
+    const workflow = name => fs.readFileSync(".github/workflows/" + name + ".yml", "utf8");
+    for (const caller of [workflow("review"), workflow("manual")]) {
+        const runner = caller.split("\n  pr-benchmark:\n")[1].split(/\n  [a-z][a-z-]*:/)[0];
+        assert.match(runner, /needs\.benchmark-access\.outputs\.allowed == 'true'/);
+        assert.match(runner, /base: \$\{\{ needs\.benchmark-access\.outputs\.base \}\}/);
+        assert.match(runner, /head: \$\{\{ needs\.benchmark-access\.outputs\.head \}\}/);
+        assert.match(runner, /ROBLOX_API_KEY: \$\{\{ secrets\.ROBLOX_API_KEY \}\}/);
+        assert.doesNotMatch(runner, /APP_PRIVATE_KEY|environment:|secrets: inherit/);
+    }
+    const runner = workflow("pr-benchmark");
+    const [beforeKey] = runner.split(/\n\s+- name: Run four paired tasks/);
+    assert.match(beforeKey, /ref: \$\{\{ github\.sha \}\}/);
+    assert.match(beforeKey, /access\.cjs require[\s\S]*git fetch --no-tags[\s\S]*paired\.cjs prepare/);
+    assert.match(beforeKey, /access\.cjs require[\s\S]*policy\.cjs reserve/);
+    assert.doesNotMatch(runner, /git (checkout|switch)|environment:|sandbox|APP_PRIVATE_KEY/);
+    assert.equal((runner.match(/ROBLOX_TEST_API_KEY:/g) ?? []).length, 1);
+});
+
+test("budgeted engine entry accepts CI follow-up but not an unbound event or automatic extra spend", () => {
+    const {acceptedBenchmarkEvent} = require("../../.github/components/quality/benchmark/policy.cjs");
+    const auto = {GITHUB_EVENT_NAME: "workflow_run", BENCHMARK_CI_RUN: "42"};
+    assert.equal(acceptedBenchmarkEvent(auto), true);
+    assert.equal(acceptedBenchmarkEvent({...auto, BENCHMARK_CI_RUN: ""}), false);
+    assert.equal(acceptedBenchmarkEvent({...auto, BENCHMARK_EXTRA: "true"}), false);
+    assert.equal(acceptedBenchmarkEvent({...auto, GITHUB_EVENT_NAME: "pull_request"}), false);
+    assert.equal(acceptedBenchmarkEvent({GITHUB_EVENT_NAME: "workflow_dispatch"}), true);
+});
