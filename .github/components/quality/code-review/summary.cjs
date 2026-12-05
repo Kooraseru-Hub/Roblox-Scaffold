@@ -69,8 +69,7 @@ async function sync({repository,pr,sha,status,run,reviewResult,previewResult,the
   const active=await current();
   if(!active)return;
   const baseSha=active.base.sha;
-  const benchmarkRun=Benchmark.stored(prior?.body,sha,baseSha);
-  const body=benchmarkRun?Benchmark.decorate(generated,{repository,head:sha,base:baseSha,run:benchmarkRun}):Benchmark.strip(generated);
+  const body=Benchmark.restore(generated,prior?.body,sha,baseSha);
   if(previous){
     if(previous.body!==body)await request("PATCH",base+"/issues/comments/"+previous.id,{body});
   }else{

@@ -13,13 +13,37 @@ function stored(body,head,base) {
     const match = marker.exec(body || "");
     return match && match[1] === head && match[2] === base ? match[3] : null;
 }
-function section({head,base,run,repository}) {
+function measurements(receipt) {
+    const rows=receipt?.metrics;
+    if(receipt?.trials?.length!==4||!["pass","regression","inconclusive"].includes(receipt.verdict?.state)
+        ||typeof receipt.engine!=="string"||!/^[0-9A-Za-z._-]{1,100}$/.test(receipt.engine)
+        ||!Array.isArray(rows)||rows.length<1||rows.length>24
+        ||rows.some(row=>typeof row?.metric!=="string"||!/^[a-z][a-z0-9_.-]{0,39}$/.test(row.metric)
+            ||![row.ratio,row.baseFirst,row.headFirst].every(x=>Number.isFinite(x)&&x>0)))return [];
+    const fmt=n=>n.toPrecision(4)+"×";
+    return [
+        "**"+{pass:"Passed",regression:"Regression detected",inconclusive:"Inconclusive"}[receipt.verdict.state]+
+            "** · Roblox Engine `"+receipt.engine+"` · 4 paired tasks",
+        "",
+        "| Metric | Candidate / base | Base first | Candidate first |",
+        "| --- | ---: | ---: | ---: |",
+        ...rows.map(row=>"| "+row.metric+" | "+fmt(row.ratio)+" | "+fmt(row.baseFirst)+" | "+fmt(row.headFirst)+" |"),
+        "",
+    ];
+}
+function restore(body,prior,head,base) {
+    const match=marker.exec(prior||"");
+    return match&&match[1]===head&&match[2]===base&&match[0].length<=8000?
+        strip(body)+"\n\n"+match[0]:strip(body);
+}
+function section({head,base,run,repository,receipt}) {
     if (!SHA.test(head || "") || !SHA.test(base || "") || !ID.test(run || "") || !REPO.test(repository || "")) return "";
     const url = "https://github.com/"+repository+"/actions/runs/"+run;
     return [
         START+head+" "+base+" "+run+" -->",
         "## PR benchmark",
         "",
+        ...measurements(receipt),
         "[Paired results and raw samples]("+url+"#artifacts) · Base `"+base.slice(0,12)+"`, candidate `"+head.slice(0,12)+"`.",
         END,
     ].join("\n");
@@ -48,10 +72,10 @@ async function publish(context,branch,slug,receipt,api,owned,readToken) {
         return;
     }
     if (!await isCurrent()) throw Error("Benchmark pair changed before feedback");
-    const body = decorate(summary.body,context);
+    const body = decorate(summary.body,{...context,receipt});
     if (body !== summary.body) await api("PATCH",base+"/issues/comments/"+summary.id,{body});
 }
-module.exports = {stored,section,strip,decorate,current,publish};
+module.exports = {stored,section,strip,decorate,current,publish,restore};
 if (require.main === module) {
     const env = process.env;
     const context = Object.fromEntries(Object.entries(input).map(([k,v]) => [k,env[v]]));

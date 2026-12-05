@@ -17,6 +17,10 @@ on:
       extra:
         type: boolean
         default: false
+    outputs:
+      comparison:
+        description: The same-run paired comparison artifact ID
+        value: ${{ jobs.measure.outputs.comparison }}
     secrets:
       ROBLOX_API_KEY:
         required: false
@@ -25,6 +29,8 @@ jobs:
   measure:
     name: Compare base and head in Roblox
     if: github.ref_name == github.event.repository.default_branch && (github.event_name == 'workflow_run' || github.event_name == 'workflow_dispatch')
+    outputs:
+      comparison: ${{ steps.comparison.outputs.artifact-id }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     concurrency:
@@ -92,6 +98,7 @@ jobs:
           ROBLOX_TEST_CONFIRM: private-dedicated
         run: node .github/components/quality/benchmark/paired.cjs
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        id: comparison
         if: ${{ !cancelled() && steps.reserve.outcome == 'success' && hashFiles('build/pr-benchmark/result.json') != '' }}
         with:
           name: pr-benchmark-comparison-${{ github.run_attempt }}
