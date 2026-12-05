@@ -8,7 +8,7 @@ function fixture(){
  const comments=[],writes=[];
  const request=async(method,url,body)=>{
   if(method==="GET"&&url.includes("/pulls/"))return {state:"open",head:{sha},base:{repo:{full_name:repository}}};
-  if(method==="GET"&&url.includes("/artifacts"))return [{artifacts:[{name:"documentation",expired:false}]}];
+  if(method==="GET"&&url.includes("/artifacts"))return [{artifacts:[{id:31,name:"documentation",expired:false,size_in_bytes:3200}]}];
   if(method==="GET"&&url.includes("/actions/runs/"))return [{jobs:[{name:"documentation",conclusion:"failure"},{name:"validate",conclusion:"success"}]}];
   if(method==="GET")return comments;
   writes.push(method);
@@ -26,7 +26,12 @@ test("one bot comment from intake to validated preview",async()=>{
  assert.match(f.comments[0].body,/Open preview/);
  assert.match(f.comments[0].body,/## Validation/);
  assert.doesNotMatch(f.comments[0].body,/## Benchmarks/);
- assert.doesNotMatch(f.comments[0].body,/^### |gradient=|split=true/m);
+ assert.doesNotMatch(f.comments[0].body,/gradient=|split=true/);
+ assert.match(f.comments[0].body,/^### Summary$/m);
+ assert.match(f.comments[0].body,/^### Validation$/m);
+ assert.match(f.comments[0].body,/\/pull\/42\/files/);
+ assert.match(f.comments[0].body,/\/artifacts\/31/);
+ assert.doesNotMatch(f.comments[0].body,/^\*\*Revision:/m);
  assert.equal((f.comments[0].body.match(/#artifacts/g)||[]).length,1);
  await sync({...base,status:"pending"},f.request);
  assert.deepEqual(f.writes,["POST","PATCH"]);
@@ -74,4 +79,19 @@ test("App owns the summary and safely migrates only marked Actions comments",asy
  await sync({...context,status:"pending"},request);
  assert.deepEqual(writes,[["POST",undefined],["DELETE","legacy"],["PATCH",undefined]]);
  assert.ok(comments.some(c=>c.id===2));
+});
+
+test("validation keeps all check rows, real theme badges and only applicable sections",()=>{
+ const {render}=require("./summary.cjs");
+ const body=render({repository,pr,sha,status:"success",run:"123",theme,jobs:[
+  {name:"CI Required",conclusion:"success"},{name:"Code Warnings",conclusion:"success"},
+  {name:"Record pull request closure",conclusion:"skipped"},
+ ]});
+ const overview=body.split("### Summary")[1].split("### Validation")[0];
+ assert.match(overview,/alt="files: changed"/);
+ assert.doesNotMatch(overview,/alt="CI:|<table/);
+ assert.match(body,/alt="status: passed"[^>]+29974b/);
+ assert.match(body,/alt="status: skipped"[^>]+e1b95a/);
+ assert.match(body,/Record pull request closure/);
+ assert.doesNotMatch(body,/Documentation preview|<details>|#artifacts/);
 });

@@ -2,9 +2,7 @@
 const { github } = require("../workflows/retry-read.cjs");
 const Badge=require("../reporting/badges.cjs");
 const Benchmark=require("../benchmark/feedback.cjs");
-const esc=v=>String(v).replace(/[&<>"\x27]/g,c=>"&#"+c.charCodeAt(0)+";");
-function centered(items){return '<div align="center">\n  '+items.join("\n  ")+'\n</div>';}
-function badge(theme,label,value,slot,icon,href){const image='<img alt="'+esc(label+": "+value)+'" src="'+esc(Badge.url(theme,{label,value,slot,icon}))+'">';return href?'<a href="'+esc(href)+'">'+image+'</a>':image;}
+const {esc,centered,badge,table}=require("../reporting/summary-ui.cjs");
 const MARKER = "<!-- template-ci:documentation-preview:v1 -->";
 const SHA = /^[a-f0-9]{40}$/;
 function owned(comment, appSlug = "") {
@@ -19,22 +17,43 @@ function deployed(body, repository, sha) {
   const link = body.match(/\*\*Website:\*\* \[Open preview\]\((https:\/\/[a-z0-9.-]+\.pages\.dev\/[A-Za-z0-9._~/-]*)\)/);
   return revision?.[1] === "https://github.com/" + repository + "/commit/" + sha && link ? link[1] : null;
 }
-function render({repository,sha,status,run,preview,reviewResult,previewResult,failedJobs=[],jobs=[],artifacts=[],theme}) {
+function render({repository,pr,sha,status,run,preview,reviewResult,previewResult,failedJobs=[],jobs=[],artifacts=[],theme}) {
  const base="https://github.com/"+repository,runURL=run?base+"/actions/runs/"+run:null;
  const outcome={pending:["pending","warning.1","lu:Clock"],success:["all good","success.1","lu:Check"],failure:["failed","failure.1","lu:X"]}[status];
  const badges=[badge(theme,"CI",...outcome,runURL)];
  if(runURL){badges.push(badge(theme,"actions","what happened","workflow.1","githubactions",runURL));if(artifacts.some(a=>a&&!a.expired))badges.push(badge(theme,"artifacts","the evidence","workflow.2","lu:Package",runURL+"#artifacts"));}
- const rows=[MARKER,'<div align="center">\n  <h2>Pull request summary</h2>\n  <p><strong>'+esc(repository.split('/')[1])+'</strong></p>\n</div>',"",centered(badges),"","---","","**Revision:** ["+sha.slice(0,12)+"]("+base+"/commit/"+sha+")","<!-- **CI:** "+({pending:"Pending",success:"Passed",failure:"Failed"}[status])+" -->","","## Validation",""];
+ const rows=[MARKER,'<h2 align="center">Pull Request Summary</h2>',"","### Summary",""];
+ if(/^[1-9][0-9]*$/.test(pr||"")){
+  const url=base+"/pull/"+pr;
+  rows.push(centered([
+   badge(theme,"PR","overview","workflow.1","github",url),
+   badge(theme,"files","changed","workflow.3","lu:Files",url+"/files"),
+   badge(theme,"PR","commits","workflow.4","lu:GitCommitHorizontal",url+"/commits"),
+  ]));
+ }
+ rows.push("","<!-- **Revision:** ["+sha.slice(0,12)+"]("+base+"/commit/"+sha+") -->",
+  "<!-- **CI:** "+({pending:"Pending",success:"Passed",failure:"Failed"}[status])+" -->",
+  "","### Validation","",centered(badges),"");
  const resultSlot={success:"success.1",failure:"failure.1",skipped:"warning.4",cancelled:"failure.4"};
- const tableRows=jobs.filter(j=>j&&typeof j.name==="string"&&Object.hasOwn(resultSlot,j.conclusion)).map(j=>'<tr><td align="left">'+esc(j.name)+'</td><td align="center">'+badge(theme,"status",j.conclusion==="success"?"passed":j.conclusion,resultSlot[j.conclusion],j.conclusion==="success"?"lu:Check":j.conclusion==="failure"?"lu:X":"lu:Clock")+'</td></tr>');
- if(tableRows.length)rows.push('<div align="center">\n<table align="center">\n<thead><tr><th>Check</th><th>Status</th></tr></thead>\n<tbody>\n'+tableRows.join("\n")+'\n</tbody>\n</table>\n</div>');
+ const tableRows=jobs.filter(j=>j&&typeof j.name==="string"&&Object.hasOwn(resultSlot,j.conclusion)).map(j=>[
+  ["left",esc(j.name)],
+  ["center",badge(theme,"status",j.conclusion==="success"?"passed":j.conclusion,resultSlot[j.conclusion],
+   j.conclusion==="success"?"lu:Check":j.conclusion==="failure"?"lu:X":"lu:Clock")],
+ ]);
+ if(tableRows.length)rows.push(table(["Check","Status"],tableRows));
  else rows.push(status==="pending"?"Pending validation.":"See workflow results for validation details.");
- rows.push("","## Documentation preview","");
- if(previewResult==="failure")rows.push("> [!WARNING]\n> Deployment failed. Inspect the PR Results workflow.");
- else if(preview)rows.push("<!-- **Website:** [Open preview]("+preview+") -->",centered([badge(theme,"documentation","go look at it","documentation.2","outline",preview)]));
- else rows.push(status==="failure"?"Not updated because validation failed.":status==="pending"?"Pending validation and deployment.":"No current preview confirmed.");
+ const files=artifacts.filter(a=>a&&!a.expired&&Number.isSafeInteger(a.id)&&a.id>0&&typeof a.name==="string");
+ if(runURL&&files.length)rows.push("",table(["Artifact","Size"],files.map(a=>[
+  ["center",badge(theme,"download",a.name.slice(0,80),"workflow.2","lu:Package",runURL+"/artifacts/"+a.id)],
+  ["right",Number.isSafeInteger(a.size_in_bytes)&&a.size_in_bytes>=0?Math.ceil(a.size_in_bytes/1024)+" KiB":"?" ],
+ ])));
+ if(preview||previewResult==="failure"){
+  rows.push("","### Documentation preview","");
+  if(previewResult==="failure")rows.push("> [!WARNING]\n> Deployment failed. Inspect the PR Follow-up workflow.");
+  else rows.push("<!-- **Website:** [Open preview]("+preview+") -->",centered([badge(theme,"documentation","go look at it","documentation.2","outline",preview)]));
+ }
  if(status==="failure"||reviewResult==="failure"||previewResult==="failure"){
-  rows.push("","## Required actions","","> [!WARNING]\n> Address failed checks and any unresolved inline review findings.");
+  rows.push("","### Required actions","","> [!WARNING]\n> Address failed checks and any unresolved inline review findings.");
   if(failedJobs.length)rows.push("> Failed jobs: "+failedJobs.map(name=>"`"+name.replace(/[^A-Za-z0-9 _.,():/-]/g," ").slice(0,160)+"`").join(", ")+".");
   if(reviewResult==="failure")rows.push("> Automated review failed; inspect the PR Results workflow.");
   if(previewResult==="failure")rows.push("> Investigate the preview deployment failure.");
@@ -65,7 +84,7 @@ async function sync({repository,pr,sha,status,run,reviewResult,previewResult,the
     }catch{console.warn("::warning::Artifact inventory unavailable; summary retains validation status without artifact links");}
     for(const item of pages.flatMap(page=>page.jobs||[])){jobs.push(item);if(item.conclusion==="failure"&&typeof item.name==="string")failedJobs.push(item.name);}
   }
-  const generated=preserve?prior.body:render({repository,sha,status,run,preview,reviewResult,previewResult,failedJobs,jobs,artifacts,theme:theme||await Badge.load(repository)});
+  const generated=preserve?prior.body:render({repository,pr,sha,status,run,preview,reviewResult,previewResult,failedJobs,jobs,artifacts,theme:theme||await Badge.load(repository)});
   const active=await current();
   if(!active)return;
   const baseSha=active.base.sha;

@@ -4,6 +4,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const B = require("../../.github/components/quality/benchmark/paired.cjs");
 const F = require("../../.github/components/quality/benchmark/feedback.cjs");
+const theme = require("./fixtures/badge-theme.json");
 const S = require("../../.github/components/quality/code-review/summary.cjs");
 
 const settings = {version:1,destination:{universeId:"101",placeId:"202"},placeVersion:"3",
@@ -64,7 +65,7 @@ test("the existing summary is updated only for the exact current pair", async ()
     };
     const receipt={version:1,...context,engine:"0.749",trials:[{},{},{},{}],
         verdict:{state:"regression"},metrics:[{metric:"encode.ns",ratio:2,baseFirst:1.9,headFirst:2.1}]};
-    await F.publish(context,"source","owner",receipt,api,S.owned,"read-only");
+    await F.publish(context,"source","owner",receipt,api,S.owned,"read-only",theme);
     assert.equal(output.length,1);
     assert.match(output[0].endpoint,/comments\/2$/);
     const next=output[0].value.body;
@@ -72,13 +73,13 @@ test("the existing summary is updated only for the exact current pair", async ()
     assert.equal(F.stored(next,context.head,"c".repeat(40)),null);
     assert.equal(F.strip(next),body);
     assert.match(next,/Regression detected/);
-    assert.match(next,/\| encode\.ns \| 2\.000×/);
-    assert.equal(F.decorate(next,{...context,receipt}),next);
+    assert.match(next,/encode\.ns<\/td><td align="right">2\.000×/);
+    assert.equal(F.decorate(next,{...context,receipt,theme}),next);
     assert.equal(F.restore(body,next,context.head,context.base),next);
     assert.equal(F.restore(body,next,context.head,"c".repeat(40)),body);
-    assert.doesNotMatch(F.section({...context,receipt:{...receipt,metrics:[{metric:"<img>",ratio:2}]}}),/<img>/);
+    assert.doesNotMatch(F.section({...context,theme,receipt:{...receipt,metrics:[{metric:"<img>",ratio:2}]}}),/<img>/);
     pull={...pull,head:{...pull.head,sha:"d".repeat(40)}};
-    await assert.rejects(F.publish(context,"source","owner",{version:1,...context},api,S.owned,"read-only"),/no longer current/);
+    await assert.rejects(F.publish(context,"source","owner",{version:1,...context},api,S.owned,"read-only",theme),/no longer current/);
     assert.equal(output.length,1);
 });
 
