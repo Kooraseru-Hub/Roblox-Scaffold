@@ -45,7 +45,7 @@ function restore(body,prior,head,base) {
     const match=marker.exec(prior||"");
     return insert(body,match&&match[1]===head&&match[2]===base&&match[0].length<=16000?match[0]:"");
 }
-function section({head,base,run,repository,receipt,theme,historical=false,artifact}) {
+function section({head,base,run,repository,repositoryId,pr,receipt,theme,historical=false,artifact,image}) {
     if (!SHA.test(head || "") || !SHA.test(base || "") || !ID.test(run || "") || !REPO.test(repository || "")) return "";
     const url = "https://github.com/"+repository+"/actions/runs/"+run;
     const verdict = {
@@ -63,7 +63,8 @@ function section({head,base,run,repository,receipt,theme,historical=false,artifa
         "",
         ...(historical ? ["**Historical comparison:** the accepted base has changed since this run.",""] : []),
         ...measurements(receipt),
-        ...Chart.inline(receipt),
+        ...(Chart.imageAddress(image,{repository,repositoryId,pr,head,run})?
+            ['<p align="center"><img width="100%" alt="Paired Roblox benchmark chart" src="'+image+'"></p>',""]:[]),
         "Base `"+base.slice(0,12)+"`, candidate `"+head.slice(0,12)+"`.",
         ...(ID.test(String(artifact??""))?["",table(["Artifact","Contents"],[[
             ["center",badge(theme,"download","paired comparison","workflow.2","lu:Package",url+"/artifacts/"+artifact)],
@@ -100,6 +101,8 @@ if (require.main === module) {
     const env = process.env;
     const context = Object.fromEntries(Object.entries(input).map(([k,v]) => [k,env[v]]));
     context.artifact=env.BENCHMARK_ARTIFACT;
+    context.image=env.BENCHMARK_IMAGE;
+    context.repositoryId=env.GITHUB_REPOSITORY_ID;
     const {api,owned} = require("../code-review/summary.cjs");
     Promise.resolve().then(() => publish(context,env.CI_DEFAULT_BRANCH,env.BENCHMARK_APP,
         JSON.parse(fs.readFileSync("build/pr-benchmark/result.json","utf8")),api,owned,env.GH_READ_TOKEN))

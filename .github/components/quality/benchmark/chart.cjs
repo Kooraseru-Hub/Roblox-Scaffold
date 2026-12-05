@@ -13,26 +13,23 @@ function plots(receipt) {
     }));
 }
 
-function inline(receipt) {
-    const charts = plots(receipt);
-    if (!charts.length) return [];
-    return [
-        "Bars show candidate ÷ base runtime for each paired task. The line is the regression threshold.",
-        "",
-        ...charts.flatMap(chart => [
-            "```mermaid",
-            "xychart-beta",
-            '    title "' + chart.title + '"',
-            '    x-axis ["Pair 1", "Pair 2", "Pair 3", "Pair 4"]',
-            '    y-axis "Candidate / base" 0 --> ' + chart.max,
-            "    bar [" + chart.ratios.join(", ") + "]",
-            "    line [" + Array(4).fill(chart.threshold).join(", ") + "]",
-            "```",
-            "",
-        ]),
-    ];
+function imagePath({head,run,attempt}) {
+    return head+"/"+run+"-"+attempt+"/comparison.svg";
 }
-
+function imageAddress(value,{repository,repositoryId,pr,head,run,attempt}) {
+    if(typeof value!=="string"||value.length>512)return false;
+    try{
+        const url=new URL(value);
+        const id=/^[1-9][0-9]{0,19}$/;
+        if(![repositoryId,pr,run].every(v=>id.test(v||""))||!/^[-\w.]+\/[-\w.]+$/.test(repository||"")
+            ||!/^[a-f0-9]{40}$/.test(head||""))return false;
+        const prefix="/"+repository+"/"+head+"/"+run+"-";
+        return url.protocol==="https:"&&!url.port&&!url.username&&!url.password&&!url.search&&!url.hash&&
+            new RegExp("^r"+repositoryId+"-bench-pr-"+pr+"\\.[a-z0-9-]+\\.pages\\.dev$").test(url.hostname)&&
+            url.pathname.startsWith(prefix)&&(attempt ? url.pathname==="/"+repository+"/"+imagePath({head,run,attempt}) :
+                /^[1-9][0-9]{0,19}\/comparison\.svg$/.test(url.pathname.slice(prefix.length)));
+    }catch{return false;}
+}
 function svg(receipt) {
     const charts = plots(receipt);
     if (!charts.length) return "";
@@ -40,7 +37,9 @@ function svg(receipt) {
     const parts = [
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + width + ' ' + (panel * charts.length) + '" role="img">',
         "<title>Paired Roblox benchmark results</title>",
-        "<style>svg{background:Canvas;color:CanvasText;font:14px system-ui}text,rect{fill:currentColor}line{stroke:currentColor}</style>",
+        '<rect width="100%" height="100%" fill="#151618"/>',
+        '<g font-family="sans-serif" fill="white" color="white" font-size="14">',
+        "<style>line{stroke:currentColor}</style>",
     ];
     for (const [index, chart] of charts.entries()) {
         const origin = 164, top = 62, span = origin - top;
@@ -53,7 +52,7 @@ function svg(receipt) {
             '<text x="24" y="' + (top + 5) + '" font-size="12">' + chart.max + '×</text>');
         for (const [i, ratio] of chart.ratios.entries()) {
             const x = 80 + 134 * i;
-            parts.push('<rect x="' + x + '" y="' + y(ratio) + '" width="92" height="' + (origin - y(ratio)).toFixed(2) + '" opacity=".22"/>',
+            parts.push('<rect x="' + x + '" y="' + y(ratio) + '" width="92" height="' + (origin - y(ratio)).toFixed(2) + '" fill="#2064be"/>',
                 '<text x="' + (x + 46) + '" y="' + (y(ratio) - 5) + '" text-anchor="middle">' + ratio + '×</text>',
                 '<text x="' + (x + 46) + '" y="186" text-anchor="middle">Pair ' + (i + 1) + '</text>');
         }
@@ -62,7 +61,7 @@ function svg(receipt) {
             '<text x="32" y="208">Dashed line: ' + chart.threshold + '× regression threshold</text>',
             '</g>');
     }
-    return parts.concat("</svg>","").join("\n");
+    return parts.concat("</g></svg>","").join("\n");
 }
 
-module.exports = {inline,svg};
+module.exports = {svg,imagePath,imageAddress};
