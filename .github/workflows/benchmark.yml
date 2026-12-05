@@ -7,6 +7,10 @@ on:
         type: boolean
         required: false
         default: false
+    outputs:
+      publication:
+        description: Verified first-attempt source benchmark image and pointer
+        value: ${{ jobs.measure.outputs.publication }}
     secrets:
       ROBLOX_API_KEY:
         required: false
@@ -30,7 +34,9 @@ jobs:
   measure:
     needs: validate
     if: ${{ !cancelled() && github.ref_name == github.event.repository.default_branch && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.confirm_private_destination && needs.validate.result == 'success' && needs.validate.outputs.verified == 'true')) }}
-    name: Reconcile benchmark
+    name: Measure accepted source
+    outputs:
+      publication: ${{ steps.publish.outputs.artifact-id }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     environment: roblox-test
@@ -44,45 +50,19 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: '24'
-      - name: resolve configured benchmark
-        id: config
-        run: |
-          set -euo pipefail
-          if [ ! -f config/benchmarks.json ]; then
-            echo "Benchmark setup required: config/benchmarks.json is absent"
-            echo 'enabled=false' >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          node dependencies/packages/checks/testSuites/benchmark.cjs --check
-          echo 'enabled=true' >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        if: steps.config.outputs.enabled == 'true'
         with:
           repository: Kooraseru-Hub/CI-Packages
-          ref: 841858242f2c825da8ec7f9d6ecc37f39e3ad9c6
+          ref: cfcecb6358fc7f4100e549ec7585786ce34e1cbb
           path: build/ci-packages
           persist-credentials: false
-      - name: install storage transport
-        if: steps.config.outputs.enabled == 'true'
-        run: |
-          if ! command -v rclone >/dev/null; then
-            sudo apt-get update
-            sudo apt-get install -y --no-install-recommends rclone
-          fi
-      - name: restore verified measurement if inputs are unchanged
-        id: cache
-        if: steps.config.outputs.enabled == 'true'
-        env:
-          RCLONE_OAUTH: ${{ secrets.RCLONE_OAUTH }}
-          RCLONE_CLIENT_SECRET: ${{ secrets.RCLONE_CLIENT_SECRET }}
-          RCLONE_CLIENT_ID: ${{ vars.RCLONE_CLIENT_ID }}
-          STORAGE_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-        run: node dependencies/packages/checks/testSuites/benchmark-cache.cjs load
-      - name: prepare configured benchmark without secrets
-        if: steps.cache.outputs.status == 'measure'
-        run: node dependencies/packages/checks/testSuites/benchmark.cjs --prepare
-      - name: run configured benchmark
-        if: steps.cache.outputs.status == 'measure'
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: Kooraseru-Hub/Template
+          ref: ead0fcedeb2d7bacb8ba6e61edb47a7b89aef613
+          path: build/benchmark-template
+          persist-credentials: false
+      - name: Run configured benchmark
         env:
           ROBLOX_TEST_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
           CI_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
@@ -90,20 +70,28 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git ls-remote origin "$GITHUB_REF" | cut -f1)" = "$GITHUB_SHA"
-          node dependencies/packages/checks/testSuites/benchmark.cjs
-      - name: retain measured or cached results
-        if: steps.cache.outputs.status == 'measure' || steps.cache.outputs.status == 'cached'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: benchmark-${{ github.sha }}-${{ github.run_attempt }}
-          path: build/artifacts/benchmarks/cloud
-          if-no-files-found: error
-          retention-days: 30
-      - name: persist verified measurement independently of publication
-        if: steps.cache.outputs.status == 'measure'
+          node .github/components/quality/benchmark/paired.cjs source
+      - name: Render measured source results
+        run: bash build/benchmark-template/.github/components/quality/benchmark/render.sh build/source-benchmark full
+      - name: Install existing storage transport
+        run: |
+          if ! command -v rclone >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends rclone
+          fi
+      - name: Persist this attempt and prepare eligible publication
+        id: storage
         env:
           RCLONE_OAUTH: ${{ secrets.RCLONE_OAUTH }}
           RCLONE_CLIENT_SECRET: ${{ secrets.RCLONE_CLIENT_SECRET }}
           RCLONE_CLIENT_ID: ${{ vars.RCLONE_CLIENT_ID }}
-          STORAGE_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-        run: node dependencies/packages/checks/testSuites/benchmark-cache.cjs save
+          CI_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: node build/benchmark-template/.github/components/quality/benchmark/source.cjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        id: publish
+        if: steps.storage.outputs.publish == 'true'
+        with:
+          name: source-benchmark-publication-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/published-benchmark/
+          if-no-files-found: error
+          retention-days: 1
