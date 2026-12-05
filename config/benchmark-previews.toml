@@ -1,0 +1,5 @@
+# Serve the PR summary's SVG from the existing shared Pages preview.
+[github.previews]
+enabled = true
+shared = true
+retention_days = 14
