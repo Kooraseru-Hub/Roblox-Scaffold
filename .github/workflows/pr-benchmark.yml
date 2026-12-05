@@ -112,12 +112,12 @@ jobs:
   render:
     needs: measure
     if: ${{ !cancelled() && needs.measure.outputs.measurement != '' }}
-    uses: Kooraseru-Hub/Template/.github/workflows/pr-benchmark.yml@46f175c2578ed05f7eb08476a4a7dc4a18c07fef
+    uses: Kooraseru-Hub/Template/.github/workflows/pr-benchmark.yml@199882ba85883940f9f4f3bbcea88f7083d7adfe
     permissions:
       actions: read
       contents: read
     with:
-      component_ref: 46f175c2578ed05f7eb08476a4a7dc4a18c07fef
+      component_ref: 199882ba85883940f9f4f3bbcea88f7083d7adfe
       measurement: ${{ needs.measure.outputs.measurement }}
       pr: ${{ inputs.pr }}
       layout: full

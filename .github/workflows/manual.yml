@@ -160,7 +160,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: Kooraseru-Hub/Template
-          ref: 46f175c2578ed05f7eb08476a4a7dc4a18c07fef
+          ref: 199882ba85883940f9f4f3bbcea88f7083d7adfe
           path: build/benchmark-template
           persist-credentials: false
       - run: node dependencies/packages/core/dependencyLoader/index.ts --only tools.reporting

@@ -152,7 +152,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: Kooraseru-Hub/Template
-          ref: 74cf05546fa05e7364ce5b489a8b18a89ffb1775
+          ref: 199882ba85883940f9f4f3bbcea88f7083d7adfe
           path: build/benchmark-template
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -202,7 +202,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: Kooraseru-Hub/Template
-          ref: 74cf05546fa05e7364ce5b489a8b18a89ffb1775
+          ref: 199882ba85883940f9f4f3bbcea88f7083d7adfe
           path: build/benchmark-template
           persist-credentials: false
       - run: node dependencies/packages/core/dependencyLoader/index.ts --only tools.reporting
@@ -363,7 +363,7 @@ jobs:
         if: needs.resolve-closure.outputs.pr != ''
         with:
           repository: Kooraseru-Hub/Template
-          ref: 74cf05546fa05e7364ce5b489a8b18a89ffb1775
+          ref: 199882ba85883940f9f4f3bbcea88f7083d7adfe
           path: build/benchmark-template
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
