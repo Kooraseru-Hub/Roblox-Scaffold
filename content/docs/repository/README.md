@@ -12,3 +12,7 @@
 ## Development
 
 The editable source is maintained on the `{{branch.source}}` branch. This `{{branch.name}}` branch is generated; make changes in the source branch instead.
+
+## Benchmarks
+
+<!-- published-source-benchmark -->

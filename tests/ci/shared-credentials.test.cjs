@@ -46,7 +46,7 @@ test("trusted inline reviews use scoped App authentication and the authenticated
 test("the workflow entry points match the four lifecycles",()=>{
  const files=fs.readdirSync(path.join(root,".github/workflows")).filter(x=>x.endsWith(".yml"));
  const entrypoints=files.filter(x=>/^  (push|pull_request|pull_request_target|workflow_run|release|workflow_dispatch):/m.test(workflow(x.slice(0,-4))));
- assert.deepEqual(entrypoints,["ci.yml","manual.yml","review.yml","source.yml"]);
+ assert.deepEqual(entrypoints,["ci.yml","manual.yml","retire-benchmark.yml","review.yml","source.yml"]);
  for(const name of ["validate","build","github","maintenance","preview","publish","benchmark-access"]){
   assert.match(workflow(name),/^  workflow_call:/m);
  }
@@ -64,7 +64,7 @@ test("the workflow entry points match the four lifecycles",()=>{
  assert.match(manual,/^  workflow_dispatch:/m);
  for(const name of ["maintenance","preview","publish","review"])assert.ok(manual.includes("uses: ./.github/workflows/"+name+".yml"));
  assert.match(source,/^  push:\n    branches: \[source\]/m);
- assert.match(source,/needs: \[required, shared-app, destinations\]/);
+ assert.match(source,/needs: \[required, shared-app, destinations, benchmark\]/);
  assert.match(source,/target: source[\s\S]*revision: \$\{\{ github\.sha \}\}/);
  assert.match(source,/CODE_WARNINGS.*needs\.validate\.outputs\.code_warnings/);
  assert.match(workflow("github"),/SOURCE_TARGETS/);
@@ -158,6 +158,6 @@ test("automatic benchmark credentials are confined to a protected accepted-sourc
  assert.match(reusable,/github\.event_name == 'push'/);
  assert.match(reusable,/needs\.validate\.result == 'success'/);
  assert.match(reusable,/inputs\.confirm_private_destination/);
- assert.match(reusable,/if: steps\.cache\.outputs\.status == 'measure'/);
+ assert.match(reusable,/node \.github\/components\/quality\/benchmark\/paired\.cjs source/);
  assert.match(reusable,/persist-credentials: false/);
 });

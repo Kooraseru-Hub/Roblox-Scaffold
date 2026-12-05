@@ -1,4 +1,4 @@
-name: Paired Roblox PR Benchmark
+name: Paired Benchmark runner
 on:
   workflow_call:
     inputs:
@@ -16,8 +16,8 @@ on:
         default: ''
     outputs:
       comparison:
-        description: The same-run paired comparison artifact ID
-        value: ${{ jobs.measure.outputs.comparison }}
+        description: The downloadable comparison artifact ID
+        value: ${{ jobs.render.outputs.comparison }}
     secrets:
       ROBLOX_API_KEY:
         required: false
@@ -27,7 +27,7 @@ jobs:
     name: Compare base and head in Roblox
     if: github.ref_name == github.event.repository.default_branch && (github.event_name == 'workflow_run' || github.event_name == 'workflow_dispatch')
     outputs:
-      comparison: ${{ steps.comparison.outputs.artifact-id }}
+      measurement: ${{ steps.comparison.outputs.artifact-id }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     concurrency:
@@ -97,13 +97,10 @@ jobs:
         id: comparison
         if: ${{ !cancelled() && steps.measure.outcome == 'success' && hashFiles('build/pr-benchmark/result.json') != '' }}
         with:
-          name: pr-benchmark-comparison-${{ github.run_attempt }}
-          path: |
-            build/pr-benchmark/result.json
-            build/pr-benchmark/comparison.md
-            build/pr-benchmark/comparison.svg
+          name: pr-benchmark-raw-${{ inputs.pr }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/pr-benchmark/result.json
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 1
       - name: Report the real engine result on the current candidate
         if: ${{ always() && !cancelled() && (steps.measure.outcome == 'success' || steps.measure.outcome == 'failure') }}
         env:
@@ -112,3 +109,15 @@ jobs:
           set -euo pipefail
           bash .github/components/quality/benchmark/current.sh
           node .github/components/quality/benchmark/policy.cjs status
+  render:
+    needs: measure
+    if: ${{ !cancelled() && needs.measure.outputs.measurement != '' }}
+    uses: Kooraseru-Hub/Template/.github/workflows/pr-benchmark.yml@46f175c2578ed05f7eb08476a4a7dc4a18c07fef
+    permissions:
+      actions: read
+      contents: read
+    with:
+      component_ref: 46f175c2578ed05f7eb08476a4a7dc4a18c07fef
+      measurement: ${{ needs.measure.outputs.measurement }}
+      pr: ${{ inputs.pr }}
+      layout: full

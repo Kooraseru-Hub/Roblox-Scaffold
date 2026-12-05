@@ -124,6 +124,10 @@ jobs:
     name: Paired Roblox benchmark
     needs: benchmark-access
     if: inputs.target == 'pr-benchmark' && needs.benchmark-access.outputs.allowed == 'true'
+    concurrency:
+      group: pr-benchmark-${{ inputs.pr }}
+      queue: max
+      cancel-in-progress: false
     uses: ./.github/workflows/pr-benchmark.yml
     permissions:
       actions: read
@@ -153,6 +157,12 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: '24'
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: Kooraseru-Hub/Template
+          ref: 46f175c2578ed05f7eb08476a4a7dc4a18c07fef
+          path: build/benchmark-template
+          persist-credentials: false
       - run: node dependencies/packages/core/dependencyLoader/index.ts --only tools.reporting
       - name: Render PR summary using this workflow branch
         env:
