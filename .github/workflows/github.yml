@@ -9,6 +9,10 @@ on:
       target:
         type: string
         required: true
+      benchmark_publication:
+        description: Verified source benchmark publication artifact ID
+        type: string
+        default: ''
       source_targets:
         description: JSON array of enabled GitHub targets for accepted source
         type: string
@@ -67,6 +71,10 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: '24'
@@ -88,6 +96,28 @@ jobs:
           if [[ "$current" != "$AUTHORIZED_SHA" ]]; then
             echo "::error::Publication authorization is stale. Review the current source and dispatch again."
             exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: Kooraseru-Hub/Template
+          ref: ead0fcedeb2d7bacb8ba6e61edb47a7b89aef613
+          path: build/benchmark-template
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        if: inputs.benchmark_publication != ''
+        with:
+          artifact-ids: ${{ inputs.benchmark_publication }}
+          path: build/published-benchmark
+          merge-multiple: true
+      - name: Stage published benchmark with the generated homepage
+        env:
+          BENCHMARK_PUBLICATION: ${{ inputs.benchmark_publication }}
+        run: |
+          component=build/benchmark-template/.github/components/quality/benchmark/stage-homepage.cjs
+          if [[ -n "$BENCHMARK_PUBLICATION" ]]; then
+            node "$component" build/published-benchmark
+          else
+            node "$component"
           fi
       - uses: Kooraseru-Hub/CI-Packages/packages/repository/branches@1339cccda7451615ea5309a55995611068b9364f
         with:
