@@ -6,7 +6,7 @@ on:
       target:
         description: Operation to run
         type: choice
-        options: [rehearse, releases, branches, pages, storage, roblox, devforum, maintenance-rehearse, labels, milestones, pr, branch, delete-pr, delete-branch, repair-pr-feedback, benchmark, pr-benchmark]
+        options: [rehearse, releases, branches, pages, storage, roblox, devforum, maintenance-rehearse, labels, milestones, pr, branch, delete-pr, delete-branch, repair-pr-feedback, preview-pr-summary, benchmark, pr-benchmark]
         default: rehearse
       revision:
         description: Exact current source SHA for publication, or reviewed candidate SHA for a PR benchmark
@@ -32,12 +32,11 @@ on:
       preview_branch:
         description: Branch name for preview or retirement
         type: string
-      benchmark_extra:
-        description: Request another batch for an already benchmarked PR head
-        type: boolean
-        default: false
       ci_run:
-        description: Completed PR run ID for feedback recovery
+        description: Optional PR CI run ID for feedback recovery or summary preview
+        type: string
+      benchmark_run:
+        description: Optional prior benchmark run ID for the summary preview
         type: string
 permissions: {}
 jobs:
@@ -135,6 +134,36 @@ jobs:
       pr: ${{ format('{0}', inputs.pr) }}
       base: ${{ needs.benchmark-access.outputs.base }}
       head: ${{ needs.benchmark-access.outputs.head }}
-      extra: ${{ inputs.benchmark_extra }}
     secrets:
       ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
+  preview-pr-summary:
+    name: Preview PR summary without posting
+    if: inputs.target == 'preview-pr-summary'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24'
+      - run: node dependencies/packages/core/dependencyLoader/index.ts --only tools.reporting
+      - name: Render PR summary using this workflow branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SUMMARY_PR: ${{ inputs.pr }}
+          SUMMARY_CI_RUN: ${{ inputs.ci_run }}
+          SUMMARY_BENCHMARK_RUN: ${{ inputs.benchmark_run }}
+        run: node .github/components/quality/code-review/preview-summary.cjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: pr-summary-preview
+          path: build/pr-summary/summary.md
+          if-no-files-found: error
+          retention-days: 7

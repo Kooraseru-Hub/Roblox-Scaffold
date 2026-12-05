@@ -14,9 +14,10 @@ on:
       ci_run:
         type: string
         default: ''
-      extra:
-        type: boolean
-        default: false
+    outputs:
+      comparison:
+        description: The same-run paired comparison artifact ID
+        value: ${{ jobs.measure.outputs.comparison }}
     secrets:
       ROBLOX_API_KEY:
         required: false
@@ -25,6 +26,8 @@ jobs:
   measure:
     name: Compare base and head in Roblox
     if: github.ref_name == github.event.repository.default_branch && (github.event_name == 'workflow_run' || github.event_name == 'workflow_dispatch')
+    outputs:
+      comparison: ${{ steps.comparison.outputs.artifact-id }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     concurrency:
@@ -41,7 +44,6 @@ jobs:
       BENCHMARK_BASE: ${{ inputs.base }}
       BENCHMARK_HEAD: ${{ inputs.head }}
       BENCHMARK_CI_RUN: ${{ inputs.ci_run }}
-      BENCHMARK_EXTRA: ${{ inputs.extra }}
       CI_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -70,8 +72,8 @@ jobs:
           ref: cfcecb6358fc7f4100e549ec7585786ce34e1cbb
           path: build/ci-packages
           persist-credentials: false
-      - name: Reserve the budget for this exact pair
-        id: reserve
+      - name: Confirm the authorized pair and Roblox credential
+        id: authorized
         if: steps.inputs.outputs.relevant == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -84,15 +86,16 @@ jobs:
           fi
           node .github/components/quality/benchmark/access.cjs require
           bash .github/components/quality/benchmark/current.sh
-          node .github/components/quality/benchmark/policy.cjs reserve
       - name: Run four paired tasks on the saved private Roblox version
-        if: steps.reserve.outcome == 'success'
+        id: measure
+        if: steps.authorized.outcome == 'success'
         env:
           ROBLOX_TEST_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
           ROBLOX_TEST_CONFIRM: private-dedicated
         run: node .github/components/quality/benchmark/paired.cjs
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: ${{ !cancelled() && steps.reserve.outcome == 'success' && hashFiles('build/pr-benchmark/result.json') != '' }}
+        id: comparison
+        if: ${{ !cancelled() && steps.measure.outcome == 'success' && hashFiles('build/pr-benchmark/result.json') != '' }}
         with:
           name: pr-benchmark-comparison-${{ github.run_attempt }}
           path: |
@@ -101,7 +104,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
       - name: Report the real engine result on the current candidate
-        if: ${{ always() && !cancelled() && steps.reserve.outcome == 'success' }}
+        if: ${{ always() && !cancelled() && (steps.measure.outcome == 'success' || steps.measure.outcome == 'failure') }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

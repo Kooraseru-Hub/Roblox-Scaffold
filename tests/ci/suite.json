@@ -46,9 +46,9 @@
       "entry": "pr-luau.test.cjs",
       "timeoutSeconds": 60
     },
-    "benchmark-budget": {
+    "benchmark-policy": {
       "runtime": "node",
-      "entry": "benchmark-budget.test.cjs",
+      "entry": "benchmark-policy.test.cjs",
       "timeoutSeconds": 90
     }
   }

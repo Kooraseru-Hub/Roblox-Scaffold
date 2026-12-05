@@ -167,7 +167,7 @@ function afterReview(context,api=gh,source=sourcePath(),confirmField="confirm_ex
 function main(env=process.env) {
     const {GITHUB_REPOSITORY:repo,GITHUB_SHA:base,CI_DEFAULT_BRANCH:branch,BENCHMARK_PR:pr,BENCHMARK_HEAD:head,BENCHMARK_CI_RUN:ci}=env;
     const mode=process.argv[2];
-    if(["dispatch","intake"].includes(mode)&&!configured()){console.log("No budgeted paired PR benchmark policy configured.");return;}
+    if(["dispatch","intake"].includes(mode)&&!configured()){console.log("No paired PR benchmark policy configured.");return;}
     if(env.GITHUB_REF!=="refs/heads/"+branch)throw Error("Accepted workflow branch required");
     const context={repo,base,branch,pr,head,ci};
     const policy=Policy.local();
