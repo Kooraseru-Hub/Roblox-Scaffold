@@ -3,12 +3,13 @@
 Scaffold inherits [Benchmark Access](../../.github/components/quality/benchmark/README.md) from
 Template. After green PR CI, **PR Follow-up** checks Triage+ and runs the paired Roblox comparison
 for the exact source and candidate if the configured workload changed. **Manual → pr-benchmark**
-takes the PR number and exact head in `revision`, and checks Write+. Use `benchmark_extra` when
-intentionally requesting more pairs. Both use the existing organization `ROBLOX_API_KEY`; there
+takes the PR number and exact head in `revision`, and checks Write+. Both use the existing
+organization `ROBLOX_API_KEY`; there
 is no new key, GitHub environment, service, or sandbox toggle.
 
-The runner rechecks access and both commits before reserving four pairs against the existing
-repository quota. It fetches candidate Git objects without checking out or running candidate
+The runner rechecks access and both commits before running four pairs. Eligible revisions and
+manual requests can run again without a quota reservation. Runs on the place remain serialized.
+It fetches candidate Git objects without checking out or running candidate
 code on the GitHub runner. The accepted source supplies tooling, destination, and harness.
 Changes to Actions, CI dependencies, configuration, or the harness block a run until accepted.
 Only the configured private root and saved version are used. No place version gets published.

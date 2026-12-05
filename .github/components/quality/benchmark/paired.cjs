@@ -215,8 +215,7 @@ async function main(env = process.env) {
     const settings = config(JSON.parse(fs.readFileSync(CONFIG,"utf8")));
     if(!match(NUMBER,pr))throw Error("Expected an exact PR to measure");
     const policy=Policy.local();
-    if(policy?.trust!=="repository-role" || !policy.ledgerCommit)
-        throw Error("Expected a role-gated benchmark policy and commit budget ledger");
+    if(policy?.trust!=="repository-role")throw Error("Expected a role-gated benchmark policy");
     if(!exact(policy.thresholds,settings.metrics))throw Error("Regression thresholds must cover every configured metric");
     if(!match(SHA,base)||!match(SHA,head))throw Error("Expected exact benchmark commit IDs");
     const diff=git("diff","--name-only","--no-renames","-z",base+"..."+head,"--").toString().split("\0");
@@ -232,10 +231,6 @@ async function main(env = process.env) {
         fs.appendFileSync(env.GITHUB_OUTPUT,"relevant=true\n");
         return;
     }
-    const reservation=JSON.parse(fs.readFileSync(path.join(OUTPUT,"reservation.json"),"utf8"));
-    if(reservation.pr!==pr||reservation.base!==base||reservation.head!==head||reservation.run!==env.GITHUB_RUN_ID||reservation.pairs!==4)
-        throw Error("Missing verified quota for this comparison");
-    settings.pairs=reservation.pairs;
     const bytes = model(settings,base,head,require(path.join(root,"roblox/model.cjs")));
     const {openBinary} = require(path.join(root,"benchmark/binary.cjs"));
     // The pinned transport predates authorized workflow_run callers. The shared access job
