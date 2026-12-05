@@ -121,3 +121,22 @@ test("engine entry accepts CI follow-up and manual runs but not an unbound PR ev
     assert.equal(acceptedBenchmarkEvent({...auto, GITHUB_EVENT_NAME: "pull_request"}), false);
     assert.equal(acceptedBenchmarkEvent({GITHUB_EVENT_NAME: "workflow_dispatch"}), true);
 });
+
+test("real paired ratios get a PR chart and a standalone SVG, including regressions", () => {
+    const chart = require("../../.github/components/quality/benchmark/chart.cjs");
+    const receipt = {trials:[{},{},{},{}],verdict:{state:"regression",metrics:[
+        {name:"example.seconds",limit:1.2,ratios:[10,11,12,13]},
+    ]}};
+    const mermaid=chart.inline(receipt).join("\n");
+    assert.match(mermaid,/xychart-beta/);
+    assert.match(mermaid,/bar \[10, 11, 12, 13\]/);
+    assert.match(mermaid,/line \[1.2, 1.2, 1.2, 1.2\]/);
+    const image=chart.svg(receipt);
+    assert.match(image,/<svg/);
+    assert.match(image,/13×/);
+    assert.match(image,/stroke-dasharray/);
+    assert.equal(chart.svg({...receipt,trials:[]}),"");
+    assert.deepEqual(chart.inline({...receipt,verdict:{metrics:[
+        {name:"<script>",limit:1.2,ratios:[1,2,3,4]},
+    ]}}),[]);
+});

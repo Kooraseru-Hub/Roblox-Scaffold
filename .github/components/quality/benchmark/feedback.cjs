@@ -1,5 +1,6 @@
 "use strict";
 const fs = require("node:fs");
+const Chart = require("./chart.cjs");
 const Badge = require("../reporting/badges.cjs");
 const {badge,centered,table} = require("../reporting/summary-ui.cjs");
 const SHA = /^[a-f0-9]{40}$/;
@@ -62,10 +63,11 @@ function section({head,base,run,repository,receipt,theme,historical=false,artifa
         "",
         ...(historical ? ["**Historical comparison:** the accepted base has changed since this run.",""] : []),
         ...measurements(receipt),
+        ...Chart.inline(receipt),
         "Base `"+base.slice(0,12)+"`, candidate `"+head.slice(0,12)+"`.",
         ...(ID.test(String(artifact??""))?["",table(["Artifact","Contents"],[[
             ["center",badge(theme,"download","paired comparison","workflow.2","lu:Package",url+"/artifacts/"+artifact)],
-            ["left","Raw timings and comparison report"],
+            ["left",receipt?.chart==="comparison.svg"?"Raw timings, comparison report, and SVG chart":"Raw timings and comparison report"],
         ]])]:[]),
         END,
     ].join("\n");
