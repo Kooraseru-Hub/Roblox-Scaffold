@@ -2,7 +2,6 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const {execFileSync} = require("node:child_process");
-const Chart = require("./chart.cjs");
 const Policy = require("./policy.cjs");
 const Sandbox = require("./sandbox.cjs");
 const {protectedPath} = require("./auto.cjs");
@@ -33,11 +32,11 @@ function config(data) {
 
 function order(index) { return index % 2 === 1 ? ["base","head"] : ["head","base"]; }
 
-function script(index, restricted=false, trustedProbe=false) {
+function script(index, restricted=false, trustedProbe=false, sourceOnly=false) {
     if (!Number.isInteger(index) || index < 1 || index > 16) throw Error("Invalid paired trial");
     if(trustedProbe&&!restricted)throw Error("Diagnostics require a restricted trusted probe");
     const phase = name => trustedProbe ? ['stage = "'+name+'"'] : [];
-    const [first,second] = order(index);
+    const sides = sourceOnly ? ["head"] : order(index);
     const lines = [
         'local input = (...)',
         ...(trustedProbe ? ['local stage = "startup"', 'local ok, failure = pcall(function()'] : []),
@@ -49,7 +48,7 @@ function script(index, restricted=false, trustedProbe=false) {
         ...phase("sandbox-mode"),
         ...(restricted ? Sandbox.setup : []),
         'local result = {trial = '+index+', engine = version(), samples = {}}',
-        'for _, side in {"'+first+'", "'+second+'"} do',
+        'for _, side in {'+sides.map(side => JSON.stringify(side)).join(", ")+'} do',
         '  local fixture = root:FindFirstChild(side)',
         '  assert(fixture and fixture:IsA("Folder"))',
         ...phase("sandbox-container"),
@@ -71,7 +70,7 @@ function script(index, restricted=false, trustedProbe=false) {
     return lines.join("\n");
 }
 
-function parse(lines, index, metrics, restricted=false, trustedProbe=false) {
+function parse(lines, index, metrics, restricted=false, trustedProbe=false, sourceOnly=false) {
     if(trustedProbe){
         const failure=lines.find(line=>typeof line==="string"&&line.startsWith(DIAGNOSTIC));
         if(failure)throw Error("Trusted Roblox sandbox probe ("+index+"): "+
@@ -81,16 +80,16 @@ function parse(lines, index, metrics, restricted=false, trustedProbe=false) {
     if (records.length !== 1 || records[0].length > 16384) throw Error("Expected exactly one paired result for trial "+index);
     const v = JSON.parse(records[0].slice(PREFIX.length));
     if (!exact(v, restricted ? ["trial","engine","samples","sandbox"] : ["trial","engine","samples"]) || (restricted&&v.sandbox!=="verified") || v.trial !== index || !match(/^[0-9A-Za-z._-]{1,100}$/,v.engine)
-        || !Array.isArray(v.samples) || v.samples.length !== 2 || v.samples.some((row,i) =>
-            !exact(row,["side","metrics"]) || row.side !== order(index)[i] || !exact(row.metrics,metrics)
+        || !Array.isArray(v.samples) || v.samples.length !== (sourceOnly ? 1 : 2) || v.samples.some((row,i) =>
+            !exact(row,["side","metrics"]) || row.side !== (sourceOnly ? "head" : order(index)[i]) || !exact(row.metrics,metrics)
             || Object.values(row.metrics).some(x => typeof x !== "number" || !Number.isFinite(x) || x <= 0)))
         throw Error("Invalid or incomplete paired result for trial "+index);
     return v;
 }
 
-function model(settings,base,head,{encode,readTree},restricted=false) {
-    if (!match(SHA,base) || !match(SHA,head) || base === head) throw Error("Expected distinct exact source revisions");
-    for (const revision of [base,head]) {
+function model(settings,base,head,{encode,readTree},restricted=false,sourceOnly=false) {
+    if (!match(SHA,base) || !match(SHA,head) || (!sourceOnly && base === head)) throw Error("Expected distinct exact source revisions");
+    for (const revision of new Set([base,head])) {
         const files = git("ls-tree","-r","-z",revision,"--",settings.source).toString().split("\0").filter(Boolean);
         if (!files.length || files.some(file => !/^100(?:644|755) blob [a-f0-9]{40}\t[A-Za-z0-9._/-]+$/.test(file)))
             throw Error("Benchmark source must contain regular tracked files");
@@ -103,7 +102,7 @@ function model(settings,base,head,{encode,readTree},restricted=false) {
         ["Harness",harness()],["Subject",readTree(revision,settings.source,"Subject")],
         ...(restricted ? [["SandboxProbe",{name:"SandboxProbe",source:Sandbox.probe,children:new Map()}]] : []),
     ])});
-    return encode({name:"ScaffoldPairedBenchmark",children:new Map([["base",fixture("base",base)],["head",fixture("head",head)]])});
+    return encode({name:"ScaffoldPairedBenchmark",children:new Map([...(sourceOnly ? [] : [["base",fixture("base",base)]]),["head",fixture("head",head)]])});
 }
 
 const median = values => {
@@ -127,15 +126,15 @@ function summarize(trials, metrics) {
     });
 }
 
-async function paired(session, bytes, settings, restricted=false, trustedProbe=false) {
+async function paired(session, bytes, settings, restricted=false, trustedProbe=false, sourceOnly=false) {
     const trials = [];
     for (let i=1; i<=settings.pairs; i++) {
-        const result = parse(await session.runTask(bytes,script(i,restricted,trustedProbe)),i,settings.metrics,restricted,trustedProbe);
+        const result = parse(await session.runTask(bytes,script(i,restricted,trustedProbe,sourceOnly)),i,settings.metrics,restricted,trustedProbe,sourceOnly);
         if (trials.length && result.engine !== trials[0].engine) throw Error("Roblox engine version changed between paired tasks");
         trials.push(result);
     }
     if (session.statistics().tasks !== settings.pairs) throw Error("Unexpected task count");
-    return {trials,metrics:summarize(trials,settings.metrics),engine:trials[0].engine};
+    return {trials,...(sourceOnly ? {} : {metrics:summarize(trials,settings.metrics)}),engine:trials[0].engine};
 }
 
 function report(result) {
@@ -204,8 +203,11 @@ async function main(env = process.env) {
         fs.appendFileSync(env.GITHUB_OUTPUT,"enabled=true\ntrust="+Policy.mode()+"\n");
         return;
     }
-    const {BENCHMARK_BASE:base,BENCHMARK_HEAD:head,BENCHMARK_PR:pr} = env;
-    if (!Policy.acceptedBenchmarkEvent(env) || env.GITHUB_REF !== "refs/heads/"+env.CI_DEFAULT_BRANCH
+    const sourceOnly = process.argv[2] === "source";
+    const base = sourceOnly ? env.GITHUB_SHA : env.BENCHMARK_BASE;
+    const head = sourceOnly ? env.GITHUB_SHA : env.BENCHMARK_HEAD;
+    const pr = env.BENCHMARK_PR;
+    if (!(sourceOnly ? ["push","workflow_dispatch"].includes(env.GITHUB_EVENT_NAME) : Policy.acceptedBenchmarkEvent(env)) || env.GITHUB_REF !== "refs/heads/"+env.CI_DEFAULT_BRANCH
         || env.GITHUB_SHA !== base || git("rev-parse","HEAD").toString().trim() !== base)
         throw Error("Expected reviewed benchmark from accepted source");
     const root = path.resolve("build/ci-packages/packages");
@@ -214,6 +216,19 @@ async function main(env = process.env) {
         return rehearse(probeTarget(env.BENCHMARK_PROBE_TARGET),root,env);
     }
     const settings = config(JSON.parse(fs.readFileSync(CONFIG,"utf8")));
+    if (sourceOnly) {
+        const bytes = model(settings,base,head,require(path.join(root,"roblox/model.cjs")),false,true);
+        const {openBinary} = require(path.join(root,"benchmark/binary.cjs"));
+        const session = await openBinary({env,destination:settings.destination,version:settings.placeVersion,
+            maxTasks:settings.pairs,timeoutMs:51*60000});
+        const result = {version:1,scope:"source",head,repository:env.GITHUB_REPOSITORY,
+            run:env.GITHUB_RUN_ID,attempt:env.GITHUB_RUN_ATTEMPT,started:session.started,
+            ...await paired(session,bytes,settings,false,false,true)};
+        const directory = "build/source-benchmark";
+        fs.mkdirSync(directory,{recursive:true});
+        fs.writeFileSync(path.join(directory,"result.json"),JSON.stringify(result,null,2)+"\n",{flag:"wx"});
+        return;
+    }
     if(!match(NUMBER,pr))throw Error("Expected an exact PR to measure");
     const policy=Policy.local();
     if(policy?.trust!=="repository-role")throw Error("Expected a role-gated benchmark policy");
@@ -239,16 +254,10 @@ async function main(env = process.env) {
     const transportEnv={...env,GITHUB_EVENT_NAME:"workflow_dispatch"};
     const session = await openBinary({env:transportEnv,destination:settings.destination,version:settings.placeVersion,
         maxTasks:settings.pairs,timeoutMs:51*60000});
-    const result = {version:1,base,head,pr,repository:env.GITHUB_REPOSITORY,run:env.GITHUB_RUN_ID,started:session.started,...await paired(session,bytes,settings)};
+    const result = {version:1,scope:"pr",base,head,pr,repository:env.GITHUB_REPOSITORY,run:env.GITHUB_RUN_ID,attempt:env.GITHUB_RUN_ATTEMPT,started:session.started,...await paired(session,bytes,settings)};
     result.verdict=Policy.verdict(result.trials,policy.thresholds);
     fs.mkdirSync(OUTPUT,{recursive:true});
-    const graphic=Chart.svg(result);
-    if(graphic){
-        fs.writeFileSync(path.join(OUTPUT,"comparison.svg"),graphic,{flag:"wx"});
-        result.chart="comparison.svg";
-    }
     fs.writeFileSync(path.join(OUTPUT,"result.json"),JSON.stringify(result,null,2)+"\n",{flag:"wx"});
-    fs.writeFileSync(path.join(OUTPUT,"comparison.md"),report(result),{flag:"wx"});
     fs.appendFileSync(env.GITHUB_STEP_SUMMARY,report(result));
 }
 
