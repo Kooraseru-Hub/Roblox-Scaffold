@@ -235,6 +235,7 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           GH_READ_TOKEN: ${{ github.token }}
+          BENCHMARK_ARTIFACT: ${{ needs.pr-benchmark.outputs.comparison }}
           BENCHMARK_APP: ${{ steps.installation.outputs.slug }}
           CI_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           BENCHMARK_PR: ${{ needs.resolve.outputs.pr }}
