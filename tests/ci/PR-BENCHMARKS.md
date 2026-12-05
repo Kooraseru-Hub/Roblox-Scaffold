@@ -15,6 +15,7 @@ Only the configured private root and saved version are used. No place version ge
 
 The Scaffold example uses `source/Example.luau` and `tests/ci/fixtures/paired-example.luau`.
 Each Roblox task invokes the same Instance API workload for both revisions, alternating order.
-See the **Paired Roblox benchmark** job summary and its comparison artifact. The **Paired
+The automatic run adds its ratios and verdict to the existing PR summary. The **Paired Roblox
+benchmark** job and comparison artifact have the raw samples. The **Paired
 Benchmark** status describes an actual result on the exact candidate, not permission alone.
 The standalone Luau job is advisory and does not verify the Roblox Engine path.

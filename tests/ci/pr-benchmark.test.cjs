@@ -62,14 +62,21 @@ test("the existing summary is updated only for the exact current pair", async ()
         if(endpoint.includes("/pulls/"))return pull;
         return [{id:1,body,user:{type:"User",login:"alice"}},{id:2,body,user:author}];
     };
-    await F.publish(context,"source","owner",{version:1,...context},api,S.owned,"read-only");
+    const receipt={version:1,...context,engine:"0.749",trials:[{},{},{},{}],
+        verdict:{state:"regression"},metrics:[{metric:"encode.ns",ratio:2,baseFirst:1.9,headFirst:2.1}]};
+    await F.publish(context,"source","owner",receipt,api,S.owned,"read-only");
     assert.equal(output.length,1);
     assert.match(output[0].endpoint,/comments\/2$/);
     const next=output[0].value.body;
     assert.equal(F.stored(next,context.head,context.base),context.run);
     assert.equal(F.stored(next,context.head,"c".repeat(40)),null);
     assert.equal(F.strip(next),body);
-    assert.equal(F.decorate(next,context),next);
+    assert.match(next,/Regression detected/);
+    assert.match(next,/\| encode\.ns \| 2\.000×/);
+    assert.equal(F.decorate(next,{...context,receipt}),next);
+    assert.equal(F.restore(body,next,context.head,context.base),next);
+    assert.equal(F.restore(body,next,context.head,"c".repeat(40)),body);
+    assert.doesNotMatch(F.section({...context,receipt:{...receipt,metrics:[{metric:"<img>",ratio:2}]}}),/<img>/);
     pull={...pull,head:{...pull.head,sha:"d".repeat(40)}};
     await assert.rejects(F.publish(context,"source","owner",{version:1,...context},api,S.owned,"read-only"),/no longer current/);
     assert.equal(output.length,1);
