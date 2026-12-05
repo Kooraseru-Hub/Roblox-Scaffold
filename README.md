@@ -12,3 +12,7 @@
 ## Development
 
 The editable source is maintained on the `source` branch. This `main` branch is generated; make changes in the source branch instead.
+
+## Benchmarks
+
+<p align="center"><img width="100%" src="benchmarks/comparison.svg" alt="Published source benchmark timings"></p>
