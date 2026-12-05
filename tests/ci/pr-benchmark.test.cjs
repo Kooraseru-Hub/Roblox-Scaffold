@@ -121,3 +121,53 @@ test("engine entry accepts CI follow-up and manual runs but not an unbound PR ev
     assert.equal(acceptedBenchmarkEvent({...auto, GITHUB_EVENT_NAME: "pull_request"}), false);
     assert.equal(acceptedBenchmarkEvent({GITHUB_EVENT_NAME: "workflow_dispatch"}), true);
 });
+
+test("real paired ratios produce an SVG including measured regressions", () => {
+    const chart = require("../../.github/components/quality/benchmark/chart.cjs");
+    const receipt = {trials:[{},{},{},{}],verdict:{state:"regression",metrics:[
+        {name:"example.seconds",limit:1.2,ratios:[10,11,12,13]},
+    ]}};
+    const image=chart.svg(receipt);
+    assert.match(image,/<svg/);
+    assert.match(image,/13×/);
+    assert.match(image,/stroke-dasharray/);
+    assert.equal(chart.svg({...receipt,trials:[]}),"");
+    assert.equal(chart.svg({...receipt,verdict:{metrics:[
+        {name:"<script>",limit:1.2,ratios:[1,2,3,4]},
+    ]}}),"");
+});
+
+test("only the same PR, revision and run can link a verified Pages chart", () => {
+    const f={...context,repositoryId:"101"};
+    const uri="https://r101-bench-pr-25.preview.pages.dev/owner/repo/"+f.head+"/40-1/comparison.svg";
+    assert.match(F.section({...f,theme,image:uri}),/<img width="100%" alt="Paired Roblox benchmark chart"/);
+    assert.doesNotMatch(F.section({...f,theme,image:uri.replace("pr-25","pr-26")}),/Paired Roblox benchmark chart/);
+    assert.doesNotMatch(F.section({...f,theme,image:uri.replace("/40-1/","/41-1/")}),/Paired Roblox benchmark chart/);
+});
+
+test("chart publication verifies the uploaded SVG before returning the embed URL", async () => {
+    const {publish}=require("../../.github/components/quality/benchmark/publish-chart.cjs");
+    const fs=require("node:fs");
+    const path=require("node:path");
+    const f={...context,repositoryId:"101",attempt:"1"};
+    const receipt={...context,version:1,trials:[{},{},{},{}],verdict:{metrics:[
+        {name:"example.seconds",limit:1.2,ratios:[10,11,12,13]},
+    ]}};
+    let generated;
+    const deps={
+        async deploy(alias,dir){
+            assert.equal(alias,"r101-bench-pr-25");
+            generated=fs.readFileSync(path.join(dir,f.head,"40-1/comparison.svg"),"utf8");
+            return "https://"+alias+".preview.pages.dev/owner/repo/";
+        },
+        async request(){
+            return new Response(generated,{headers:{"content-type":"image/svg+xml"}});
+        },
+        async wait(){}
+    };
+    await assert.doesNotReject(publish(f,receipt,deps));
+    await assert.rejects(publish(f,receipt,{...deps,async request(){
+        return new Response("<svg/>",{headers:{"content-type":"image/svg+xml"}});
+    }}),/not verified/);
+    await assert.rejects(publish(f,{...receipt,head:f.base},deps),/Invalid benchmark chart receipt/);
+});

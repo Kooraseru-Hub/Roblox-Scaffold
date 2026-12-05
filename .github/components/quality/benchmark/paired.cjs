@@ -2,6 +2,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const {execFileSync} = require("node:child_process");
+const Chart = require("./chart.cjs");
 const Policy = require("./policy.cjs");
 const Sandbox = require("./sandbox.cjs");
 const {protectedPath} = require("./auto.cjs");
@@ -241,6 +242,11 @@ async function main(env = process.env) {
     const result = {version:1,base,head,pr,repository:env.GITHUB_REPOSITORY,run:env.GITHUB_RUN_ID,started:session.started,...await paired(session,bytes,settings)};
     result.verdict=Policy.verdict(result.trials,policy.thresholds);
     fs.mkdirSync(OUTPUT,{recursive:true});
+    const graphic=Chart.svg(result);
+    if(graphic){
+        fs.writeFileSync(path.join(OUTPUT,"comparison.svg"),graphic,{flag:"wx"});
+        result.chart="comparison.svg";
+    }
     fs.writeFileSync(path.join(OUTPUT,"result.json"),JSON.stringify(result,null,2)+"\n",{flag:"wx"});
     fs.writeFileSync(path.join(OUTPUT,"comparison.md"),report(result),{flag:"wx"});
     fs.appendFileSync(env.GITHUB_STEP_SUMMARY,report(result));
