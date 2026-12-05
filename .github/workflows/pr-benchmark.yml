@@ -101,6 +101,7 @@ jobs:
           path: |
             build/pr-benchmark/result.json
             build/pr-benchmark/comparison.md
+            build/pr-benchmark/comparison.svg
           if-no-files-found: error
           retention-days: 14
       - name: Report the real engine result on the current candidate
