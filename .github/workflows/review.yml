@@ -383,10 +383,38 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_PAGES_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
         run: node build/benchmark-template/.github/components/quality/benchmark/preview-image.cjs retire
+  retire-benchmark-artifacts:
+    name: retire benchmark artifacts
+    needs: resolve-closure
+    if: needs.resolve-closure.outputs.pr != ''
+    concurrency:
+      group: pr-benchmark-${{ needs.resolve-closure.outputs.pr }}
+      queue: max
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: write
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: Kooraseru-Hub/Template
+          ref: 199882ba85883940f9f4f3bbcea88f7083d7adfe
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24'
+      - name: Delete only this verified closed PR's benchmark artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BENCHMARK_PR: ${{ needs.resolve-closure.outputs.pr }}
+        run: node .github/components/quality/benchmark/retire.cjs
   report:
     name: execution report
     if: ${{ always() && !cancelled() }}
-    needs: [resolve, preview, benchmark-image, feedback, resolve-closure, retire]
+    needs: [resolve, preview, benchmark-image, feedback, resolve-closure, retire, retire-benchmark-artifacts]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
