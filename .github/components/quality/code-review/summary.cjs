@@ -1,7 +1,7 @@
 "use strict";
 const { github } = require("../workflows/retry-read.cjs");
 const Badge=require("../reporting/badges.cjs");
-const Benchmark=require("../benchmark/feedback.cjs");
+
 const {esc,centered,badge,table}=require("../reporting/summary-ui.cjs");
 const MARKER = "<!-- template-ci:documentation-preview:v1 -->";
 const SHA = /^[a-f0-9]{40}$/;
@@ -88,7 +88,9 @@ async function sync({repository,pr,sha,status,run,reviewResult,previewResult,the
   const active=await current();
   if(!active)return;
   const baseSha=active.base.sha;
-  const body=Benchmark.restore(generated,prior?.body,sha,baseSha);
+  const component = require("node:path").resolve("build/benchmark-template/.github/components/quality/benchmark/feedback.cjs");
+  const body = require("node:fs").existsSync(component) ?
+    require(component).restore(generated,prior?.body,sha,baseSha) : generated;
   if(previous){
     if(previous.body!==body)await request("PATCH",base+"/issues/comments/"+previous.id,{body});
   }else{
