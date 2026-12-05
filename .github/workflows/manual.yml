@@ -87,12 +87,11 @@ jobs:
       CLOUDFLARE_PAGES_API_TOKEN: ${{ secrets.CLOUDFLARE_PAGES_API_TOKEN }}
   repair:
     if: inputs.target == 'repair-pr-feedback'
-    uses: ./.github/workflows/review.yml
+    uses: ./.github/workflows/repair-feedback.yml
     permissions:
       actions: read
       contents: read
       pull-requests: write
-      statuses: write
     with:
       pr: ${{ format('{0}', inputs.pr) }}
       ci_run: ${{ inputs.ci_run }}

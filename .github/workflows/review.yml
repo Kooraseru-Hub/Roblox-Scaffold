@@ -1,33 +1,16 @@
 name: PR Follow-up
-run-name: "PR feedback · ${{ github.event.workflow_run.display_title || format('PR #{0}', inputs.pr) }}"
+run-name: "PR feedback · ${{ github.event.workflow_run.display_title }}"
 on:
   workflow_run:
     workflows: [CI, PR-Update, Pull Request]
     types: [in_progress, completed]
-  workflow_call:
-    inputs:
-      pr:
-        description: Open PR number to repair
-        type: string
-        required: true
-      ci_run:
-        description: Completed CI run ID for the current PR head
-        type: string
-        required: true
-    secrets:
-      APP_PRIVATE_KEY:
-        required: false
-      CLOUDFLARE_PAGES_API_TOKEN:
-        required: false
-      ROBLOX_API_KEY:
-        required: false
 permissions: {}
 env:
   CLOUDFLARE_PAGES_PROJECT: ${{ vars.CLOUDFLARE_PAGES_PROJECT }}
 jobs:
   resolve:
     name: resolve pull request
-    if: github.ref_name == github.event.repository.default_branch && (github.event_name == 'workflow_dispatch' || (github.event.workflow_run.event == 'pull_request' && !endsWith(github.event.workflow_run.display_title, ' · closed') && (github.event.action != 'completed' || contains(fromJSON('["success","failure"]'), github.event.workflow_run.conclusion))))
+    if: github.ref_name == github.event.repository.default_branch && github.event.workflow_run.event == 'pull_request' && !endsWith(github.event.workflow_run.display_title, ' · closed') && (github.event.action != 'completed' || contains(fromJSON('["success","failure"]'), github.event.workflow_run.conclusion))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -35,27 +18,19 @@ jobs:
       contents: read
       pull-requests: read
     outputs:
-      pr: ${{ steps.resolve.outputs.pr || steps.recover.outputs.pr }}
-      sha: ${{ steps.resolve.outputs.sha || steps.recover.outputs.sha }}
-      status: ${{ steps.recover.outputs.status || (github.event.action == 'completed' && github.event.workflow_run.conclusion) || 'pending' }}
-      run: ${{ steps.recover.outputs.run || github.event.workflow_run.id }}
+      pr: ${{ steps.resolve.outputs.pr }}
+      sha: ${{ steps.resolve.outputs.sha }}
+      status: ${{ (github.event.action == 'completed' && github.event.workflow_run.conclusion) || 'pending' }}
+      run: ${{ github.event.workflow_run.id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
       - id: resolve
-        if: github.event_name == 'workflow_run'
         env:
           GH_TOKEN: ${{ github.token }}
         run: node .github/components/quality/code-review/resolve.cjs open
-      - id: recover
-        if: github.event_name == 'workflow_dispatch'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RECOVERY_PR: ${{ inputs.pr }}
-          RECOVERY_RUN: ${{ inputs.ci_run }}
-        run: node .github/components/quality/code-review/recover-summary.cjs
   benchmark-access:
     name: Benchmark Access
     needs: resolve
