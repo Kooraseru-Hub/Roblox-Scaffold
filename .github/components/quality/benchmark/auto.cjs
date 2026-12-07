@@ -35,10 +35,10 @@ function approval(rows) {
         Array.isArray(a.environments)&&a.environments.some(e=>e.name==="roblox-pr-benchmark"));
 }
 function validRun(run,pull,context) {
-    const {repo,base,head,branch,pr}=context;
+    const {repo,head,branch,pr}=context;
     return run?.event==="pull_request"&&run.path===".github/workflows/ci.yml"&&run.status==="completed"&&run.conclusion==="success"
         &&run.head_sha===head&&run.head_branch===pull?.head?.ref&&run.head_repository?.full_name===repo
-        &&pull?.state==="open"&&pull.draft===false&&String(pull.number)===pr&&pull.base?.sha===base&&pull.head?.sha===head
+        &&pull?.state==="open"&&pull.draft===false&&String(pull.number)===pr&&pull.head?.sha===head
         &&pull.base?.ref===branch&&pull.head?.repo?.full_name===repo&&pull.base?.repo?.full_name===repo
         &&(run.pull_requests?.length?run.pull_requests.some(p=>String(p.number)===pr):
             typeof run.display_title==="string"&&run.display_title.startsWith("PR #"+pr+" · "));
@@ -59,6 +59,7 @@ function verify(context,api=gh) {
     const run=api("GET",endpoint+"/actions/runs/"+ci);
     const pull=api("GET",endpoint+"/pulls/"+pr);
     if(!Number.isSafeInteger(run?.run_attempt)||run.run_attempt<1||!validRun(run,pull,context))return false;
+    if(!acceptedBase(context,api))return false;
     const pages=api("GET",endpoint+"/actions/runs/"+ci+"/attempts/"+run.run_attempt+"/jobs?per_page=100",null,true);
     return green(pages.flatMap(p=>p.jobs||[]));
 }
@@ -88,10 +89,13 @@ function protectedInputs(files,pull) {
         return true;
     return files.some(f=>[f.filename,f.previous_filename].some(protectedPath));
 }
+function acceptedBase({repo,branch,base},api) {
+    return api("GET","repos/"+repo+"/git/ref/heads/"+encodeURIComponent(branch))?.object?.sha===base;
+}
 function exactFiles(context,api) {
     const path="repos/"+context.repo+"/pulls/"+context.pr;
     const pull=api("GET",path);
-    if(pull?.head?.sha!==context.head||pull?.base?.sha!==context.base)return null;
+    if(pull?.head?.sha!==context.head||pull?.base?.ref!==context.branch||!acceptedBase(context,api))return null;
     const files=api("GET",path+"/files?per_page=100",null,true).flat();
     return protectedInputs(files,pull)?null:{pull,files};
 }
@@ -156,7 +160,7 @@ function afterReview(context,api=gh,source=sourcePath(),confirmField="confirm_ex
     const endpoint="repos/"+repo;
     const pull=api("GET",endpoint+"/pulls/"+pr);
     const head=pull?.head?.sha;
-    if(pull?.state!=="open"||pull.draft!==false||pull.base?.sha!==base||pull.base?.ref!==branch||
+    if(pull?.state!=="open"||pull.draft!==false||pull.base?.ref!==branch||!acceptedBase(context,api)||
         pull.head?.repo?.full_name!==repo||!SHA.test(head)||head===base)
         return "No current eligible reviewed PR.";
     const runs=api("GET",endpoint+"/actions/workflows/ci.yml/runs?event=pull_request&head_sha="+head+"&per_page=100");

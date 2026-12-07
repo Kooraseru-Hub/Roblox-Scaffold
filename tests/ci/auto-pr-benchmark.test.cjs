@@ -48,7 +48,7 @@ test("rejects forks, draft or stale PRs, and unsuccessful or unrelated validatio
     for(const overrides of [
         {pull:{...pull,draft:true}},
         {pull:{...pull,head:{...pull.head,repo:{full_name:"someone/fork"}}}},
-        {pull:{...pull,base:{...pull.base,sha:"c".repeat(40)}}},
+        {base:"c".repeat(40)},
         {run:{...run,path:".github/workflows/manual.yml"}},
         {run:{...run,display_title:"PR #43 · synchronize"}},
         {run:{...run,conclusion:"failure"}},
@@ -216,4 +216,12 @@ test("Triage can allow a benchmark via a review comment tied to the exact head w
         B.dispatch(c,f.api,"source/Example.luau","confirm_external","repository-role");
         assert.equal(f.writes.length,expected);
     }
+});
+
+test("automatic admission uses the live base ref when pull request base metadata lags",()=>{
+    const lagged={...pull,base:{...pull.base,sha:"d".repeat(40)}};
+    const f=fake({pull:lagged,reviews:[approved]});
+    assert.match(B.dispatch(c,f.api,"source/Example.luau","confirm_external","repository-role"),/Queued paired/);
+    assert.equal(f.writes.length,1);
+    assert.equal(B.verify(c,fake({pull:lagged,base:"d".repeat(40)}).api),false);
 });
