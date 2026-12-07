@@ -100,7 +100,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: Kooraseru-Hub/Template
-          ref: 46f175c2578ed05f7eb08476a4a7dc4a18c07fef
+          ref: e164cdd4ad458d554e8fe15b69160b600b55dd6c
           path: build/benchmark-template
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333

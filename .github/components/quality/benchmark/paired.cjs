@@ -220,7 +220,7 @@ async function main(env = process.env) {
         const bytes = model(settings,base,head,require(path.join(root,"roblox/model.cjs")),false,true);
         const {openBinary} = require(path.join(root,"benchmark/binary.cjs"));
         const session = await openBinary({env,destination:settings.destination,version:settings.placeVersion,
-            maxTasks:settings.pairs,timeoutMs:51*60000});
+            maxTasks:settings.pairs,timeoutMs:51*60000,reportDiagnostics:true});
         // Run the same two isolated fixtures as the comparison. Both revisions are accepted
         // source here. Use the source sample in each task and retain the control measurement.
         const { trials, engine } = await paired(session,bytes,settings);
