@@ -22,11 +22,14 @@ jobs:
       sha: ${{ steps.resolve.outputs.sha }}
       status: ${{ (github.event.action == 'completed' && github.event.workflow_run.conclusion) || 'pending' }}
       run: ${{ github.event.workflow_run.id }}
+      previews: ${{ steps.capabilities.outputs.previews }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+      - id: capabilities
+        run: python3 .github/components/distribution/source-targets.py
       - id: resolve
         env:
           GH_TOKEN: ${{ github.token }}
@@ -68,7 +71,7 @@ jobs:
   preview:
     name: deploy preview
     needs: resolve
-    if: needs.resolve.outputs.pr != '' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository
+    if: needs.resolve.outputs.previews == 'true' && needs.resolve.outputs.pr != '' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment:
@@ -87,7 +90,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: '24'
       - uses: Kooraseru-Hub/CI-Packages/packages/documentation/preview@ce2256585575cad6d1d807b8d4291036097e2687
@@ -121,7 +124,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: '24'
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -171,7 +174,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: '24'
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -270,7 +273,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: '24'
       - name: Resolve closure from GitHub
@@ -308,7 +311,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         if: needs.resolve-closure.outputs.pr != ''
         with:
           node-version: '24'
@@ -378,7 +381,7 @@ jobs:
           repository: Kooraseru-Hub/Template
           ref: 199882ba85883940f9f4f3bbcea88f7083d7adfe
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: '24'
       - name: Delete only this verified closed PR's benchmark artifacts
@@ -400,7 +403,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: '24'
       - name: load shared reporting package

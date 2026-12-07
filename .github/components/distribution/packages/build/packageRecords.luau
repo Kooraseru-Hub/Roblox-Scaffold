@@ -65,6 +65,9 @@ end
 
 --- Read package definitions and validate every declared input before staging.
 function PackageRecords.Read(): Records
+	if not Fs.exists(RECORD_ROOT) then
+		return { entries = {}, onExisting = "skip" }
+	end
 	local root = record(Toml.decode(Fs.readFileToString(`{ROOT}/settings.toml`)), ROOT)
 	local settings = record(root.packages, "packages")
 
@@ -77,9 +80,6 @@ function PackageRecords.Read(): Records
 
 	-- Resolve the shared conflict policy before discovering individual packages.
 	local policy = ConflictPolicy.Parse(settings.on_existing, `{ROOT}/settings.toml`)
-	if not Fs.exists(RECORD_ROOT) then
-		return { entries = {}, onExisting = policy }
-	end
 	if not (Fs.exists(RECORD_ROOT) and Fs.type(RECORD_ROOT) == "dir") then
 		error(`Missing package record directory: {RECORD_ROOT}`, 0)
 	end

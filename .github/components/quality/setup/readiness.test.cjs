@@ -1,6 +1,9 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
 const { parseRepositoryRemote, targetRepository, identity, analyze, present } = require("./readiness.cjs");
 
 test("origin parser supports HTTPS and SSH without using a network connection", () => {
@@ -22,7 +25,20 @@ test("new repository readiness requires no hosted credentials", () => {
   assert.equal(report.ready, true, present(report));
   assert.equal(report.configuredRepository, "current");
   assert.equal(report.defaultBranch, "development");
-  assert.equal(report.generatedBranchConfigured, true);
   assert.equal(report.publicationEnabled, true);
   assert.match(present(report), /Source publishes configured GitHub targets/);
+});
+
+test("a hostless consumer can omit generated branch records", t => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "ci-readiness-"));
+  t.after(() => fs.rmSync(directory, {recursive:true, force:true}));
+  const paths = [".github/workflows/ci.yml", ".github/workflows/source.yml", ".github/workflows/manual.yml",
+    "dependencies/dependencies.json", "dependencies/dependencies.lock", "config/template.json", "config/targets.toml"];
+  for (const file of paths) {
+    fs.mkdirSync(path.dirname(path.join(directory,file)), {recursive:true});
+    fs.copyFileSync(file,path.join(directory,file));
+  }
+  const report = analyze(directory, {GITHUB_REPOSITORY:"Other/Repository", CI_DEFAULT_BRANCH:"development"});
+  assert.equal(report.ready,true,present(report));
+  assert.equal(report.generatedBranchConfigured,false);
 });

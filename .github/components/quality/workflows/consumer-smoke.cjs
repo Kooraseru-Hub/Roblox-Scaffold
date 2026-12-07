@@ -24,8 +24,7 @@ try{
  for(const p of ["source","config/branches","config/publishing/packages","releases","content/docs/repository","content/images/badges"])reset(p);
  write("source/Library.luau","--!strict\nreturn table.freeze({ value = 42 })\n");
  write("config/branches/main.toml",'[branch]\nsource = ["source/**"]\n');
- write("config/publishing/packages/settings.toml",'[packages]\non_existing = "skip"\n');
- write("config/publishing/releases/settings.json",JSON.stringify({release:{on_existing:"skip",source:"HEAD",assets:[],format:"semver",prerelease_identifier:"pre",allow_build_metadata:false}}));
+ write("config/publishing/releases/settings.json",JSON.stringify({release:{on_existing:"skip",source:"HEAD",assets:["source/Library.luau"],format:"semver",prerelease_identifier:"pre",allow_build_metadata:false}}));
  write("releases/0.1.0/release.json",JSON.stringify({version:"0.1.0",sequence:1,prerelease:false,previous_tag:"beginning",notes:"notes.md"}));
  write("releases/0.1.0/notes.md","Initial fixture release.\n");
  write("content/docs/repository/README.md",'<h1>{{project.name}}</h1>\n<a href="https://github.com/{{project.repository}}/stargazers"><img alt="Stars" src="{{readme.image.stars}}"></a>\n');
@@ -42,7 +41,9 @@ try{
  assert.deepEqual(read("build/github/packages/index.json").packages,[]);
  const releases=read("build/github/releases/index.json").releases;
  assert.equal(releases.length,1);
- assert.deepEqual(releases[0].assets,[]);
+ assert.deepEqual(releases[0].assets.map(asset=>asset.name),["Library.luau"]);
+ assert.deepEqual(fs.readFileSync(path.join(fixture,releases[0].assets[0].path)),
+  fs.readFileSync(path.join(fixture,"source/Library.luau")));
  const readme=fs.readFileSync(path.join(fixture,"build/github/branches/main/README.md"),"utf8");
  assert.ok(readme.includes("github.com/"+repository+"/stargazers"));
  assert.ok(readme.includes("/github/"+repository+"/stars.svg"));

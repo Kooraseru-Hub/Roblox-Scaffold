@@ -7,7 +7,7 @@ const contracts=[
   ["config/publishing/devforum",name=>name.endsWith(".seed.json")?"devforum-seed":"devforum"],
   ["config/publishing/roblox",()=>"roblox"]
 ];
-function validate(root=ROOT) {
+function validate(root=ROOT, documentation=true) {
   const ajv=new Ajv({strict:true,strictRequired:false,allErrors:true});
   const compiled=new Map(), destinations=new Set();
   function inside(relative) {
@@ -16,7 +16,7 @@ function validate(root=ROOT) {
     return resolved;
   }
   const pagesFile="config/publishing/pages/main.json";
-  if(fs.existsSync(path.join(root,pagesFile))){
+  if(documentation && fs.existsSync(path.join(root,pagesFile))){
     const page=JSON.parse(fs.readFileSync(inside(pagesFile),"utf8"));
     const check=ajv.compile(JSON.parse(fs.readFileSync(inside("schemas/publishing/pages.schema.json"),"utf8")));
     if(!check(page))throw Error("pages: "+ajv.errorsText(check.errors,{separator:"; "}));
@@ -37,6 +37,7 @@ function validate(root=ROOT) {
       if(!compiled.has(kind))compiled.set(kind,ajv.compile(JSON.parse(fs.readFileSync(inside(schemaPath),"utf8"))));
       const check=compiled.get(kind);
       if(!check(config))throw Error(file+": "+ajv.errorsText(check.errors,{separator:"; "}));
+      if(config.enabled===false)continue;
       if(kind==="devforum"){
         if(!fs.statSync(inside(config.content+"/topic.md")).isFile())throw Error(file+": missing topic.md");
         if(config.destination){
@@ -55,5 +56,5 @@ function validate(root=ROOT) {
     }
   }
 }
-if(require.main===module){try{validate();console.log("Publication configuration validated");}catch(error){console.error(error.message);process.exitCode=1;}}
+if(require.main===module){try{validate(ROOT,process.env.CI_DOCUMENTATION!=="false");console.log("Publication configuration validated");}catch(error){console.error(error.message);process.exitCode=1;}}
 module.exports={validate};

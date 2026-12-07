@@ -25,6 +25,15 @@ earlier successful tag update can remain; the log reports that possibility.
 
 GitHub Packages has its own records and policy in `../packages/`.
 
+To distribute a single ModuleScript, include its exact path in the release's
+`assets` array, for example `["source/Library.luau"]`. The builder takes the
+bytes from the selected Git commit and uses the file's basename as the release
+asset name. Build artifacts such as Roblox models still use `build/` globs.
+
+For a release-only repository, set `github.source_publication.targets` to
+`["releases"]` in `config/targets.toml`, turn off `github.previews.enabled` and
+set `documentation = false` and `branches = false` under `[ci.capabilities]`.
+
 ## Planned release milestones
 
 Planned milestones live in `config/issues/milestones/records/`; they are

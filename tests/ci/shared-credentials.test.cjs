@@ -143,7 +143,8 @@ test("automatic benchmark credentials are confined to a protected accepted-sourc
  const benchmark=source.split("\n  benchmark:\n")[1].split("\n  report:\n")[0];
  const remaining=source.replace("\n  benchmark:\n"+benchmark,"");
  assert.match(source,/^  push:\n    branches: \[source\]/m);
- assert.match(benchmark,/needs: required/);
+ assert.match(benchmark,/needs: \[required, destinations\]/);
+ assert.match(benchmark,/needs\.destinations\.outputs\.benchmarks == 'true'/);
  assert.match(benchmark,/if: github\.ref_name == github\.event\.repository\.default_branch/);
  assert.match(benchmark,/uses: \.\/\.github\/workflows\/benchmark\.yml/);
  assert.match(benchmark,/contents: read/);
