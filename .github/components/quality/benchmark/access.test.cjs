@@ -67,3 +67,11 @@ test("CI, exact current refs and protected paths cannot be skipped", () => {
     }
     assert.equal(decide(env, read({files: Array.from({length: 300}, (_, i) => ({filename: "source/" + i}))})).allowed, false);
 });
+
+test("benchmark admission uses the accepted ref when PR base metadata lags", () => {
+    const cached = {...pr,base:{...pr.base,sha:"c".repeat(40)}};
+    assert.equal(decide(env,read({pr:cached})).allowed,true);
+    assert.equal(decide(env,read({pr:cached,base:head})).allowed,false);
+    assert.equal(decide(dispatch,read({pr:cached,role:"write"})).allowed,true);
+    assert.equal(decide(dispatch,read({pr:cached,role:"triage"})).allowed,false);
+});
