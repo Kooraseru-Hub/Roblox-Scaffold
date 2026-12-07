@@ -27,3 +27,32 @@ test("Roblox analyzer diagnostics retain physical source paths for changed-file 
     assert.equal(diagnosticSource(file + " [unrelated]"), file + " [unrelated]");
     assert.equal(new Set([file]).has(diagnosticSource(file + " [game/ReplicatedStorage/NetworkerTests/Matrix]")), true);
 });
+
+test("sourcemap mounts native alias configuration with each relocated package", t => {
+    const os = require("node:os");
+    const {generate} = require("../../.vscode/config/luau/generate-sourcemap.cjs");
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "scaffold-alias-fixture-"));
+    t.after(() => fs.rmSync(root, {recursive: true, force: true}));
+    function write(file, content) {
+        const target = path.join(root, file);
+        fs.mkdirSync(path.dirname(target), {recursive: true});
+        fs.writeFileSync(target, content);
+    }
+    write("config/roblox/sourcemap.json", JSON.stringify({
+        "@game/ReplicatedStorage/Deep/Relocated": "source/Package",
+        "@game/ReplicatedStorage/OtherCopy": "source/Package",
+    }));
+    const config = "source/Package/.config.luau";
+    write(config, 'return {luau = {aliases = {Private = "./Private"}}}');
+    write("source/Package/init.luau", "return true");
+    write("source/Package/Private/Child.luau", "return 42");
+    write("source/Package/Types/Probe.luau", 'return require("@Private/Child")');
+    const {children: [storage]} = generate(root);
+    for (const installed of [storage.children[0].children[0], storage.children[1]]) {
+        assert.equal(installed.className, "ModuleScript");
+        assert.deepEqual(installed.children.find(child => child.name === ".config"), {
+            name: ".config", className: "ModuleScript", filePaths: [config],
+        });
+        assert.ok(installed.children.some(child => child.name === "Private"));
+    }
+});
