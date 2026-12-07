@@ -10,8 +10,25 @@ permissions:
 env:
   CLOUDFLARE_PAGES_PROJECT: ${{ vars.CLOUDFLARE_PAGES_PROJECT }}
 jobs:
+  capabilities:
+    name: Resolve build capabilities
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      documentation: ${{ steps.plan.outputs.documentation }}
+      releases: ${{ steps.plan.outputs.releases }}
+      branches: ${{ steps.plan.outputs.branches }}
+      roblox: ${{ steps.plan.outputs.roblox }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - id: plan
+        run: python3 .github/components/distribution/source-targets.py
   documentation:
     name: documentation
+    needs: capabilities
+    if: needs.capabilities.outputs.documentation == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -20,7 +37,7 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
           fetch-depth: 0
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: '24'
       - name: prepare product rule dependencies
@@ -61,6 +78,8 @@ jobs:
           if-no-files-found: error
   releases:
     name: model and releases
+    needs: capabilities
+    if: needs.capabilities.outputs.releases == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -68,7 +87,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: '24'
       - run: node dependencies/packages/core/dependencyLoader/index.ts --only luau.lute --exec luau.lute --version
@@ -78,9 +97,12 @@ jobs:
           ref: 2b5b4485f526fa39904a99176bcceb07e9971da9
           path: build/ci-packages
           persist-credentials: false
+        if: needs.capabilities.outputs.roblox == 'true'
       - name: build Roblox model and source archive
+        if: needs.capabilities.outputs.roblox == 'true'
         run: bash .github/components/source/build/archive.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: needs.capabilities.outputs.roblox == 'true'
         with:
           name: roblox-model
           path: build/artifacts/source/*
@@ -108,13 +130,15 @@ jobs:
           if-no-files-found: error
   branches:
     name: generated branches
+    needs: capabilities
+    if: needs.capabilities.outputs.branches == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: '24'
       - run: node dependencies/packages/core/dependencyLoader/index.ts --only luau.lute --exec luau.lute --version
@@ -132,7 +156,8 @@ jobs:
           if-no-files-found: error
   publication-rehearsal:
     name: publication rehearsal
-    needs: [documentation, releases, branches]
+    needs: [capabilities, documentation, releases, branches]
+    if: ${{ !cancelled() && needs.capabilities.result == 'success' && (needs.documentation.result == 'success' || (needs.capabilities.outputs.documentation == 'false' && needs.documentation.result == 'skipped')) && (needs.releases.result == 'success' || (needs.capabilities.outputs.releases == 'false' && needs.releases.result == 'skipped')) && (needs.branches.result == 'success' || (needs.capabilities.outputs.branches == 'false' && needs.branches.result == 'skipped')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -142,7 +167,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: '24'
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -152,23 +177,30 @@ jobs:
           path: build/external-packages
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        if: needs.capabilities.outputs.documentation == 'true'
         with:
           name: documentation
           path: build/rehearsal/pages
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        if: needs.capabilities.outputs.releases == 'true'
         with:
           name: releases
           path: build/github/releases
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        if: needs.capabilities.outputs.branches == 'true'
         with:
           name: generated-branches
           path: build/github/branches
       - name: exercise publication adapters without credentials
+        env:
+          CI_DOCUMENTATION: ${{ needs.capabilities.outputs.documentation }}
+          CI_RELEASES: ${{ needs.capabilities.outputs.releases }}
+          CI_BRANCHES: ${{ needs.capabilities.outputs.branches }}
         run: node .github/components/quality/workflows/rehearse.cjs
   completion:
     name: verify every required job
     if: ${{ always() }}
-    needs: [documentation, releases, branches, publication-rehearsal]
+    needs: [capabilities, documentation, releases, branches, publication-rehearsal]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -179,5 +211,16 @@ jobs:
           RESULTS: ${{ toJSON(needs) }}
         run: |
           set -euo pipefail
-          jq -e 'length == 4 and all(.[]; .result == "success")' <<< "$RESULTS"
+          jq -er '
+            .capabilities.outputs as $capabilities
+            | if keys != ["branches","capabilities","documentation","publication-rehearsal","releases"] then
+                error("Unexpected Build job inventory")
+              else . end
+            | to_entries
+            | map(.key as $job
+              | ($capabilities[$job] == "false") as $inactive
+              | select(.value.result != (if $inactive then "skipped" else "success" end))
+              | "\(.key): \(.value.result)\(if .value.result == "skipped" then " (required)" else "" end)")
+            | if length == 0 then true else error(join("\n")) end
+          ' <<< "$RESULTS"
           echo "verified=true" >> "$GITHUB_OUTPUT"

@@ -21,11 +21,15 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: '24'
+      - id: capabilities
+        run: python3 .github/components/distribution/source-targets.py
       - run: node dependencies/packages/core/dependencyLoader/index.ts
       - name: validate publication configuration and schemas
+        env:
+          CI_DOCUMENTATION: ${{ steps.capabilities.outputs.documentation }}
         run: |
           node .github/components/quality/setup/publicationConfig.cjs
           node --test .github/components/quality/setup/publicationConfig.test.cjs
@@ -46,9 +50,11 @@ jobs:
           node --test dependencies/packages/checks/ruleLinter/policy.test.cjs
           node --test .github/components/quality/benchmark/access.test.cjs
           node --test .github/components/quality/rules-audit/audit.test.cjs .github/components/quality/code-review/review.test.cjs .github/components/quality/workflows/hosts.test.cjs .github/components/quality/workflows/contracts.test.cjs
-          node dependencies/packages/checks/testSuites/run.cjs
           node --test tests/ci/shared-credentials.test.cjs .github/components/distribution/external/external.test.cjs
           node --test .github/components/quality/setup/readiness.test.cjs .github/components/quality/template-updates/version.test.cjs
+      - name: consumer test suites
+        if: steps.capabilities.outputs.tests == 'true'
+        run: node dependencies/packages/checks/testSuites/run.cjs
       - name: independent hostless consumer smoke test
         run: node .github/components/quality/workflows/consumer-smoke.cjs
       - name: repository configuration
@@ -66,7 +72,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: '24'
       - run: node dependencies/packages/core/dependencyLoader/index.ts
@@ -97,7 +103,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: '24'
       - run: node dependencies/packages/core/dependencyLoader/index.ts

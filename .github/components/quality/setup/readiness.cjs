@@ -74,10 +74,12 @@ function analyze(directory = ROOT, env = process.env) {
     else if (declaredTarget !== "current" && project.repository && declaredTarget.toLowerCase() !== project.repository.toLowerCase())
       issues.push("GitHub target " + declaredTarget + " does not match " + project.repository + "; set github.repository = \"current\"");
   } catch (error) { issues.push("GitHub targets: " + error.message); }
-  const branchSource = path.join(directory, "config/branches/main.toml");
-  if (fs.existsSync(branchSource) && !/\[branch\]/.test(fs.readFileSync(branchSource, "utf8"))) {
-    issues.push("Main branch generation record is missing its [branch] declaration");
-  }
+  const branchDirectory = path.join(directory, "config/branches");
+  const branchRecords = fs.existsSync(branchDirectory) ?
+    fs.readdirSync(branchDirectory, {withFileTypes:true}).filter(entry=>entry.isFile() && entry.name.endsWith(".toml")) : [];
+  for (const record of branchRecords)
+    if (!/^\s*\[branch\]\s*$/m.test(fs.readFileSync(path.join(branchDirectory,record.name), "utf8")))
+      issues.push("Generated branch record is missing its [branch] declaration: " + record.name);
   if (!project.repository) notes.push("GitHub repository identity unavailable offline; it is resolved from GITHUB_REPOSITORY on GitHub.");
   if (!project.defaultBranch) notes.push("Default branch unknown locally; GitHub Actions resolves it from the repository event.");
   notes.push("Source publishes configured GitHub targets. Use Manual on the default branch for recovery or optional external publication.");
@@ -90,7 +92,7 @@ function analyze(directory = ROOT, env = process.env) {
     configuredRepository: declaredTarget,
     templateVersion: version?.installed || null,
     pushOperation,
-    generatedBranchConfigured: fs.existsSync(branchSource),
+    generatedBranchConfigured: branchRecords.length>0,
     publicationEnabled: fs.existsSync(path.join(directory, ".github/workflows/source.yml")),
     issues, notes,
   };
@@ -104,7 +106,7 @@ function present(report) {
     "Repository target: " + (report.configuredRepository || "(missing)"),
     "Installed Template: " + (report.templateVersion || "(unavailable)"),
     "Default push: " + (report.pushOperation || "(missing)"),
-    "Generated branch support: " + (report.generatedBranchConfigured ? "configured" : "missing"),
+    "Generated branch support: " + (report.generatedBranchConfigured ? "configured" : "no branch records"),
     ...report.issues.map(x => "ERROR: " + x),
     ...report.notes.map(x => "Note: " + x),
   ].join("\n") + "\n";
