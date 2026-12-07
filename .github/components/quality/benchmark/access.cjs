@@ -50,8 +50,10 @@ function decide(request, read) {
     const pullPath = root + "/pulls/" + pr;
     const pull = read(pullPath);
     const rightPair = p => p?.state === "open" && p.draft === false && String(p.number) === pr &&
-        p.base.sha === base && p.head.sha === head && p.base.ref === branch &&
+        p.head.sha === head && p.base.ref === branch &&
         sameRepo(p.base.repo) && sameRepo(p.head.repo);
+    // GitHub's PR base SHA can lag the branch ref after an unrelated merge.
+    // Read the current accepted ref directly before authorizing the exact pair.
     const currentBase = () => read(root + "/git/ref/heads/" + encodeURIComponent(branch))?.object?.sha === base;
     if (!rightPair(pull) || !currentBase()) return deny("The PR is not an open same-repository PR on this exact source and head.");
 
