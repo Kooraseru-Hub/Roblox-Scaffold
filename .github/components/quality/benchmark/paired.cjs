@@ -210,7 +210,7 @@ async function main(env = process.env) {
     if (!(sourceOnly ? ["push","workflow_dispatch"].includes(env.GITHUB_EVENT_NAME) : Policy.acceptedBenchmarkEvent(env)) || env.GITHUB_REF !== "refs/heads/"+env.CI_DEFAULT_BRANCH
         || env.GITHUB_SHA !== base || git("rev-parse","HEAD").toString().trim() !== base)
         throw Error("Expected reviewed benchmark from accepted source");
-    const root = path.resolve("build/ci-packages/packages");
+    const root = path.resolve("dependencies/managed/packages/ci-packages");
     if(process.argv[2]==="probe"){
         if(env.BENCHMARK_PROBE_ONLY!=="true")throw Error("Expected an explicit probe-only dispatch");
         return rehearse(probeTarget(env.BENCHMARK_PROBE_TARGET),root,env);

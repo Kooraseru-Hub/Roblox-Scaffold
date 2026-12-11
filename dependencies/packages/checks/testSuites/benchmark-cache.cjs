@@ -109,7 +109,7 @@ async function main() {
     const identify = commit => inputs(commit,config);
     const current = identify(env.GITHUB_SHA);
     const directory = path.join("build/artifacts/benchmarks/cloud",config.suite);
-    const storage = require(path.resolve("build/ci-packages/packages/storage/storage.cjs"));
+    const storage = require(path.resolve("dependencies/managed/packages/ci-packages/storage/storage.cjs"));
     const snapshot = await storage.load(env.GITHUB_REPOSITORY);
     await storage.withDrive(snapshot,env.GITHUB_REPOSITORY,async store => {
         if (mode === "load") {

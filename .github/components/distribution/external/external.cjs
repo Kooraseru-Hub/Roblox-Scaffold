@@ -60,7 +60,7 @@ async function main(env=process.env){
  check(["rehearse","publish"].includes(mode),"Invalid publication mode");
  if(mode==="publish")current(env);
  const sha=env.GITHUB_SHA||execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8"}).trim();
- const config=record.config,packages=path.join(root,"build/external-packages/packages");
+ const config=record.config,packages=path.join(root,"dependencies/managed/packages/ci-packages");
  fs.mkdirSync(path.join(root,"build/external"),{recursive:true});
  let result;
  if(target==="roblox"){
