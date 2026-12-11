@@ -97,7 +97,8 @@ test("artifact retirement runs only after trusted closure resolution", () => {
     assert.match(job, /needs: resolve-closure\s+if: needs\.resolve-closure\.outputs\.pr != ''/);
     assert.match(job, /group: pr-benchmark-\$\{\{ needs\.resolve-closure\.outputs\.pr \}\}/);
     assert.match(job, /actions: write/);
-    assert.match(job, /repository: Kooraseru-Hub\/Template\s+ref: [a-f0-9]{40}/);
+    assert.match(job, /ref: \$\{\{ github\.sha \}\}/);
+    assert.doesNotMatch(job, /repository: Kooraseru-Hub\/Template/);
     assert.match(job, /BENCHMARK_PR: \$\{\{ needs\.resolve-closure\.outputs\.pr \}\}/);
     assert.match(job, /benchmark\/retire\.cjs/);
     assert.doesNotMatch(job, /secrets\.|head_sha|pull_request\.head/);

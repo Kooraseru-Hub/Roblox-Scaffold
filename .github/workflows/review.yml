@@ -93,7 +93,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: '24'
-      - uses: Kooraseru-Hub/CI-Packages/packages/documentation/preview@ce2256585575cad6d1d807b8d4291036097e2687
+      - uses: Kooraseru-Hub/CI-Packages/packages/documentation/preview@e0824d21547f2a2583bef6c9251535e76d0faa9a
         id: preview-settings
         with:
           mode: build-settings
@@ -127,18 +127,8 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: '24'
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          repository: Kooraseru-Hub/Template
-          ref: e164cdd4ad458d554e8fe15b69160b600b55dd6c
-          path: build/benchmark-template
-          persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          repository: Kooraseru-Hub/CI-Packages
-          ref: ce2256585575cad6d1d807b8d4291036097e2687
-          path: build/ci-packages
-          persist-credentials: false
+      - name: load shared CI packages
+        run: node dependencies/packages/core/dependencyLoader/index.ts --only tools.ciPackages
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           artifact-ids: ${{ needs.pr-benchmark.outputs.comparison }}
@@ -154,7 +144,7 @@ jobs:
           CI_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_PAGES_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-        run: node build/benchmark-template/.github/components/quality/benchmark/preview-image.cjs
+        run: node .github/components/quality/benchmark/preview-image.cjs
   feedback:
     name: publish PR feedback
     needs: [resolve, preview, benchmark-access, pr-benchmark, benchmark-image]
@@ -177,13 +167,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: '24'
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          repository: Kooraseru-Hub/Template
-          ref: e164cdd4ad458d554e8fe15b69160b600b55dd6c
-          path: build/benchmark-template
-          persist-credentials: false
-      - run: node dependencies/packages/core/dependencyLoader/index.ts --only tools.reporting
+      - run: node dependencies/packages/core/dependencyLoader/index.ts --only tools.ciPackages
       - name: inspect app installation
         id: installation
         env:
@@ -230,7 +214,7 @@ jobs:
           BENCHMARK_PR: ${{ needs.resolve.outputs.pr }}
           BENCHMARK_BASE: ${{ needs.benchmark-access.outputs.base }}
           BENCHMARK_HEAD: ${{ needs.benchmark-access.outputs.head }}
-        run: node build/benchmark-template/.github/components/quality/benchmark/feedback.cjs
+        run: node .github/components/quality/benchmark/feedback.cjs
       - name: replace native review comments
         if: needs.resolve.outputs.status != 'pending'
         id: publish
@@ -323,7 +307,7 @@ jobs:
           client-id: ${{ vars.APP_CLIENT_ID || vars.APP_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
           permission-pull-requests: write
-      - uses: Kooraseru-Hub/CI-Packages/packages/documentation/preview@ce2256585575cad6d1d807b8d4291036097e2687
+      - uses: Kooraseru-Hub/CI-Packages/packages/documentation/preview@e0824d21547f2a2583bef6c9251535e76d0faa9a
         if: needs.resolve-closure.outputs.pr != ''
         with:
           mode: retire
@@ -337,20 +321,9 @@ jobs:
           CI_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_PAGES_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: load shared CI packages
         if: needs.resolve-closure.outputs.pr != ''
-        with:
-          repository: Kooraseru-Hub/Template
-          ref: e164cdd4ad458d554e8fe15b69160b600b55dd6c
-          path: build/benchmark-template
-          persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        if: needs.resolve-closure.outputs.pr != ''
-        with:
-          repository: Kooraseru-Hub/CI-Packages
-          ref: ce2256585575cad6d1d807b8d4291036097e2687
-          path: build/ci-packages
-          persist-credentials: false
+        run: node dependencies/packages/core/dependencyLoader/index.ts --only tools.ciPackages
       - name: Retire the closed PR's SVG
         if: needs.resolve-closure.outputs.pr != ''
         env:
@@ -360,7 +333,7 @@ jobs:
           CI_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_PAGES_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-        run: node build/benchmark-template/.github/components/quality/benchmark/preview-image.cjs retire
+        run: node .github/components/quality/benchmark/preview-image.cjs retire
   retire-benchmark-artifacts:
     name: retire benchmark artifacts
     needs: resolve-closure
@@ -378,8 +351,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          repository: Kooraseru-Hub/Template
-          ref: e164cdd4ad458d554e8fe15b69160b600b55dd6c
+          ref: ${{ github.sha }}
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
@@ -407,7 +379,7 @@ jobs:
         with:
           node-version: '24'
       - name: load shared reporting package
-        run: node dependencies/packages/core/dependencyLoader/index.ts --only tools.reporting
+        run: node dependencies/packages/core/dependencyLoader/index.ts --only tools.ciPackages
       - name: render execution report
         env:
           GH_TOKEN: ${{ github.token }}

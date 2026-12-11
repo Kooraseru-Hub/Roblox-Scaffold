@@ -41,7 +41,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: Kooraseru-Hub/CI-Packages/packages/documentation/preview@ce2256585575cad6d1d807b8d4291036097e2687
+      - uses: Kooraseru-Hub/CI-Packages/packages/documentation/preview@e0824d21547f2a2583bef6c9251535e76d0faa9a
         id: target
         with:
           mode: manual-resolve
@@ -111,7 +111,7 @@ jobs:
           client-id: ${{ vars.APP_CLIENT_ID || vars.APP_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
           permission-pull-requests: write
-      - uses: Kooraseru-Hub/CI-Packages/packages/documentation/preview@ce2256585575cad6d1d807b8d4291036097e2687
+      - uses: Kooraseru-Hub/CI-Packages/packages/documentation/preview@e0824d21547f2a2583bef6c9251535e76d0faa9a
         with:
           mode: manual
           config: config/targets.toml
@@ -145,7 +145,7 @@ jobs:
         with:
           node-version: '24'
       - name: load shared reporting package
-        run: node dependencies/packages/core/dependencyLoader/index.ts --only tools.reporting
+        run: node dependencies/packages/core/dependencyLoader/index.ts --only tools.ciPackages
       - name: render execution report
         env:
           GH_TOKEN: ${{ github.token }}

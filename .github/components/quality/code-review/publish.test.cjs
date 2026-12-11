@@ -1,7 +1,7 @@
 "use strict";
 const test=require("node:test"),assert=require("node:assert/strict");
 const {reviewBase}=require("./review.cjs");
-const {commentsFor,submitReviews,reconcile,deleteComment,owned}=require("./publish.cjs");
+const {commentsFor,submitComments,reconcile,deleteComment,owned}=require("./publish.cjs");
 const Live=require("./live-findings.cjs");
 const file="source/Example.luau",files=[{filename:file,patch:"@@ -2,3 +2,4 @@\n context\n-old\n+new\n+extra\n context"}];
 const finding={file,line:3,source:"Luau",severity:"error",message:"Invalid type"};
@@ -50,10 +50,13 @@ test("review deletions are explicit and not retried blindly",()=>{
     assert.throws(()=>deleteComment("endpoint",0,"token",()=>{}),/Invalid/);
     let count=0;assert.throws(()=>deleteComment("endpoint",1,"token",()=>{count++;throw Error("HTTP 503")}),/503/);assert.equal(count,1);
 });
-test("reviews are batched and stop if superseded",()=>{
-    const comments=Array.from({length:123},(_,line)=>({line})),batches=[];
-    submitReviews(comments,()=>true,batch=>batches.push(batch));assert.deepEqual(batches.map(b=>b.length),[50,50,23]);
-    const stale=[];submitReviews(comments,()=>stale.length===0,batch=>stale.push(batch));assert.equal(stale.length,1);
+test("findings are posted as individual native comments without a review summary",()=>{
+    const sha="a".repeat(40),comments=[{path:file,line:3,side:"RIGHT",body:"line finding"},{path:file,subject_type:"file",body:"file finding"}],posted=[];
+    submitComments(comments,()=>true,sha,payload=>posted.push(payload));
+    assert.deepEqual(posted,comments.map(comment=>({...comment,commit_id:sha})));
+    assert.ok(posted.every(payload=>!Object.hasOwn(payload,"event")&&!Object.hasOwn(payload,"comments")));
+    const stale=[];submitComments(comments,()=>stale.length===0,sha,payload=>stale.push(payload));assert.equal(stale.length,1);
+    const empty=[];submitComments([],()=>true,sha,payload=>empty.push(payload));assert.deepEqual(empty,[]);
     assert.equal(reviewBase({CI_ORIGIN_EVENT:"pull_request",CI_DEFAULT_BRANCH:"source"}),"source");
     assert.throws(()=>reviewBase({CI_ORIGIN_EVENT:"pull_request"}),/missing its default branch/);
 });

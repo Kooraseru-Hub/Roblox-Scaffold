@@ -6,7 +6,6 @@ const path = require("node:path");
 const Live = require("./live-findings.cjs");
 const { retryRead } = require("../workflows/retry-read.cjs");
 
-const commentsPerReview = 50;
 const reportNames = ["rules-audit-findings", "code-review-findings"];
 
 function commentsFor(findings, files) { return Live.split(findings,files).inline; }
@@ -182,34 +181,26 @@ function main(env = process.env) {
     if(!isCurrent())return;
     deleteComment("repos/"+repository+"/pulls/comments",root.databaseId,legacy?env.GH_READ_TOKEN:env.GH_TOKEN);
   }
-  const lineComments = plan.comments.filter(item => item.subject_type !== "file");
-  const fileComments = plan.comments.filter(item => item.subject_type === "file");
-  submitReviews(lineComments, isCurrent, comments => {
-    gh(["api", "--method", "POST", endpoint + "/reviews", "--input", "-"], JSON.stringify({
-      commit_id: sha,
-      event: "COMMENT",
-      body: "Code Review. See CI artifacts for the full report.",
-      comments,
-    }));
+  // Publish native review comments directly, not a submitted review with a
+  // persistent conversation body. Both line and file findings are independently
+  // reconcilable by their existing ownership marker.
+  submitComments(plan.comments, isCurrent, sha, payload => {
+    gh(["api","--method","POST",endpoint+"/comments","--input","-"],JSON.stringify(payload));
   });
-  for(const comment of fileComments){
-    if(!isCurrent())return;
-    gh(["api","--method","POST",endpoint+"/comments","--input","-"],JSON.stringify({...comment,commit_id:sha}));
-  }
   // Unchanged files remain in the CI reports and quality gate. Retire only
   // legacy marked conversation pages after successful native publication.
   syncPages(repository,pr,[],appSlug,isCurrent,env);
 
 }
 
-function submitReviews(comments, isCurrent, submit) {
-  for (let offset = 0; offset < comments.length; offset += commentsPerReview) {
+function submitComments(comments, isCurrent, sha, submit) {
+  for (const comment of comments) {
     if (!isCurrent()) return;
-    submit(comments.slice(offset, offset + commentsPerReview));
+    submit({...comment, commit_id:sha});
   }
 }
 
-module.exports = { commentsFor, submitReviews, reconcile, deleteComment, owned };
+module.exports = { commentsFor, submitComments, reconcile, deleteComment, owned };
 if (require.main === module) {
   try { main(); }
   catch (error) { console.error("Could not publish inline review findings:", error.message || error); process.exitCode = 1; }

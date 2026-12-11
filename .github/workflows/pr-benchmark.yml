@@ -65,13 +65,9 @@ jobs:
           git fetch --no-tags origin "refs/pull/$BENCHMARK_PR/head"
           test "$(git rev-parse FETCH_HEAD)" = "$BENCHMARK_HEAD"
           node .github/components/quality/benchmark/paired.cjs prepare
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: load shared CI packages
         if: steps.inputs.outputs.relevant == 'true'
-        with:
-          repository: Kooraseru-Hub/CI-Packages
-          ref: cfcecb6358fc7f4100e549ec7585786ce34e1cbb
-          path: build/ci-packages
-          persist-credentials: false
+        run: node dependencies/packages/core/dependencyLoader/index.ts --only tools.ciPackages
       - name: Confirm the authorized pair and Roblox credential
         id: authorized
         if: steps.inputs.outputs.relevant == 'true'
@@ -110,14 +106,34 @@ jobs:
           bash .github/components/quality/benchmark/current.sh
           node .github/components/quality/benchmark/policy.cjs status
   render:
+    name: Render measured comparison
     needs: measure
     if: ${{ !cancelled() && needs.measure.outputs.measurement != '' }}
-    uses: Kooraseru-Hub/Template/.github/workflows/pr-benchmark.yml@199882ba85883940f9f4f3bbcea88f7083d7adfe
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       actions: read
       contents: read
-    with:
-      component_ref: 199882ba85883940f9f4f3bbcea88f7083d7adfe
-      measurement: ${{ needs.measure.outputs.measurement }}
-      pr: ${{ inputs.pr }}
-      layout: full
+    outputs:
+      comparison: ${{ steps.bundle.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          artifact-ids: ${{ needs.measure.outputs.measurement }}
+          path: build/pr-benchmark
+          merge-multiple: true
+      - run: bash .github/components/quality/benchmark/render.sh build/pr-benchmark full
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        id: bundle
+        with:
+          name: pr-benchmark-${{ inputs.pr }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/pr-benchmark/
+          if-no-files-found: error
+          retention-days: 14
