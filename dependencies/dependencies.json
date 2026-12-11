@@ -173,6 +173,7 @@
             "@modelcontextprotocol/server": "2.4.0",
             "@types/node": "24.10.1",
             "ajv": "8.17.1",
+            "echarts": "6.1.0",
             "jsonc-parser": "3.3.1",
             "preflight": "https://codeload.github.com/Kooraseru-Hub/Preflight/tar.gz/a862ebdcb784a4e396224eb39c458ec7c864a4b1",
             "typescript": "5.9.3",
@@ -189,15 +190,6 @@
         "sourcePath": "package",
         "packagePath": "packages/documentation",
         "entry": "build/renderer/build.cjs"
-      }
-    },
-    "tools.reporting": {
-      "provider": "git-source",
-      "options": {
-        "repository": "Kooraseru-Hub/CI-Packages",
-        "commit": "1ac0212c661c6eaba610404e9bae1ad0db88b65b",
-        "sourcePath": "packages/reporting",
-        "packagePath": "packages/reporting"
       }
     },
     "tools.robloxLuauAnalyzer": {
@@ -242,6 +234,24 @@
         "commit": "542668d0fa750c6df82751a8bc53e27d4ba8aca2",
         "sourcePath": "rules",
         "packagePath": "packages/organization-rules"
+      }
+    },
+    "tools.ciPackages": {
+      "provider": "git-source",
+      "options": {
+        "repository": "Kooraseru-Hub/CI-Packages",
+        "commit": "e0824d21547f2a2583bef6c9251535e76d0faa9a",
+        "sourcePath": "packages",
+        "packagePath": "packages/ci-packages"
+      }
+    },
+    "tools.benchmarkTheme": {
+      "provider": "git-source",
+      "options": {
+        "repository": "Kooraseru-Hub/.github",
+        "commit": "c971ee6387c451fccd3fe01f062065f249d29291",
+        "sourcePath": "config",
+        "packagePath": "packages/benchmark-theme"
       }
     }
   }
