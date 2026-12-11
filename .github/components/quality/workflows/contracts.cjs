@@ -49,9 +49,29 @@ function validate(workflows,lock,readAction){
  }
  if(errors.length)throw Error(errors.join("\n"));
 }
+// GitHub requires static SHA references for remote uses; those are verified by
+// actions.lock. Runtime first-party tools must instead use the managed loader,
+// or an admitted run's immutable component ref supplied by the caller.
+function validateManagedSources(workflows,manifest){
+ if(!manifest.dependencies?.["tools.ciPackages"])return;
+ const errors=[];
+ for(const [file,w] of Object.entries(workflows))for(const job of Object.values(w.jobs||{}))for(const step of job.steps||[]){
+  const action=/^Kooraseru-Hub\/CI-Packages\/[^@]+@([a-f0-9]{40})$/i.exec(step.uses||"");
+  if(action&&action[1]!==manifest.dependencies["tools.ciPackages"].options?.commit)
+   errors.push(file+": CI-Packages action revision differs from tools.ciPackages");
+  const repository=String(step.with?.repository||"").toLowerCase();
+  if(repository==="kooraseru-hub/ci-packages")errors.push(file+": runtime CI-Packages checkout must use tools.ciPackages");
+  if(/^kooraseru-hub\/(template|\.github)$/.test(repository)&&/^[a-f0-9]{40}$/i.test(String(step.with?.ref||"")))
+   errors.push(file+": unmanaged first-party checkout SHA");
+  if(typeof step.run==="string"&&/https:\/\/raw\.githubusercontent\.com\/Kooraseru-Hub\/\.github\/[a-f0-9]{40}\/config\/benchmark-theme\.json/i.test(step.run))
+   errors.push(file+": benchmark theme must use tools.benchmarkTheme");
+ }
+ if(errors.length)throw Error(errors.join("\n"));
+}
 function main(){
  const dir=path.join(root,".github/workflows"),workflows={};
  for(const name of fs.readdirSync(dir).filter(n=>/\.ya?ml$/.test(n)))workflows[".github/workflows/"+name]=read(path.join(dir,name));
+ validateManagedSources(workflows,JSON.parse(fs.readFileSync(path.join(root,"dependencies/dependencies.json"),"utf8")));
  validate(workflows,read(path.join(dir,"actions.lock")),relative=>{
   const base=path.resolve(root,relative);if(!base.startsWith(root+path.sep))throw Error("Invalid local action path");
   const file=["action.yml","action.yaml"].map(n=>path.join(base,n)).find(fs.existsSync);if(!file)throw Error("Missing local action "+relative);return read(file);
@@ -69,5 +89,5 @@ function main(){
  }
  console.log("All workflow lock entries, local action dependencies, job graphs and Ubuntu shell syntax verified");
 }
-module.exports={validate};
+module.exports={validate,validateManagedSources};
 if(require.main===module)main();
