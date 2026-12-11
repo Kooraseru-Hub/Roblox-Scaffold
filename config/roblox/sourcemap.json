@@ -1,5 +1,6 @@
 {
   "@game/ReplicatedStorage/Example": "source/Example.luau",
   "@game/ReplicatedStorage/ScaffoldBenchmarkHarness": "tests/ci/fixtures/paired-rehearsal/Harness.luau",
-  "@game/ReplicatedStorage/ScaffoldExampleBenchmarkHarness": "tests/ci/fixtures/paired-example.luau"
+  "@game/ReplicatedStorage/ScaffoldExampleBenchmarkHarness": "tests/ci/fixtures/paired-example.luau",
+  "@game/ReplicatedStorage/ScaffoldBenchmarkRunner": "tests/studio/benchmark/Runner.luau"
 }
