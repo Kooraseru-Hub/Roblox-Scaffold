@@ -75,13 +75,9 @@ jobs:
             --arg repo "$GITHUB_REPOSITORY" --arg id "$GITHUB_REPOSITORY_ID" \
             'length == 1 and .[0].total_count == 1 and (.[0].repositories | length == 1 and .[0].full_name == $repo and (.[0].id | tostring) == $id)' >/dev/null
           printf 'Verified repository-scoped installation for %s\n' "$APP_SLUG"
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: load shared CI packages
         if: ${{ !cancelled() }}
-        with:
-          repository: Kooraseru-Hub/CI-Packages
-          ref: 741c63e247e59e24333a9345fe0dafec65b9d94b
-          path: build/ci-packages
-          persist-credentials: false
+        run: node dependencies/packages/core/dependencyLoader/index.ts --only tools.ciPackages
       - name: verify cloudflare preview project access
         if: ${{ !cancelled() }}
         env:
@@ -89,8 +85,8 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           node <<'NODE'
-          const {settings}=require('./build/ci-packages/packages/documentation/config.cjs');
-          const {verifyProjectHost}=require('./build/ci-packages/packages/documentation/publish.cjs');
+          const {settings}=require('./dependencies/managed/packages/ci-packages/documentation/config.cjs');
+          const {verifyProjectHost}=require('./dependencies/managed/packages/ci-packages/documentation/publish.cjs');
           (async()=>{
             const config=settings('config/targets.toml');
             if(!config.enabled){console.log('Preview target disabled');return;}
@@ -160,7 +156,7 @@ jobs:
         with:
           node-version: '24'
       - name: load shared reporting package
-        run: node dependencies/packages/core/dependencyLoader/index.ts --only tools.reporting
+        run: node dependencies/packages/core/dependencyLoader/index.ts --only tools.ciPackages
       - name: render execution report
         env:
           REPORT_RESULTS: ${{ toJSON(needs) }}

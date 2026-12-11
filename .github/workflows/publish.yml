@@ -115,12 +115,8 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: '24'
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          repository: Kooraseru-Hub/CI-Packages
-          ref: 841858242f2c825da8ec7f9d6ecc37f39e3ad9c6
-          path: build/ci-packages
-          persist-credentials: false
+      - name: load shared CI packages
+        run: node dependencies/packages/core/dependencyLoader/index.ts --only tools.ciPackages
       - name: install rclone
         run: |
           if ! command -v rclone >/dev/null; then
@@ -128,7 +124,7 @@ jobs:
             sudo apt-get install -y --no-install-recommends rclone
           fi
       - name: resolve organization storage policy
-        run: node build/ci-packages/packages/storage/storage.cjs resolve > "$RUNNER_TEMP/storage-policy.json"
+        run: node dependencies/managed/packages/ci-packages/storage/storage.cjs resolve > "$RUNNER_TEMP/storage-policy.json"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: documentation
@@ -175,7 +171,7 @@ jobs:
           CI_STORAGE_TIMINGS: 'true'
         run: |
           set -euo pipefail
-          node build/ci-packages/packages/storage/storage.cjs put "artifacts/$GITHUB_SHA/$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT" "$RUNNER_TEMP/project-artifacts.tar.gz" > "$RUNNER_TEMP/storage-receipt.json"
+          node dependencies/managed/packages/ci-packages/storage/storage.cjs put "artifacts/$GITHUB_SHA/$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT" "$RUNNER_TEMP/project-artifacts.tar.gz" > "$RUNNER_TEMP/storage-receipt.json"
           jq -e '.result.key and .result.sha256 and .result.bytes > 0' "$RUNNER_TEMP/storage-receipt.json" >/dev/null
           cat "$RUNNER_TEMP/storage-receipt.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -199,12 +195,8 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: '24'
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          repository: Kooraseru-Hub/CI-Packages
-          ref: 1ac0212c661c6eaba610404e9bae1ad0db88b65b
-          path: build/external-packages
-          persist-credentials: false
+      - name: load shared CI packages
+        run: node dependencies/packages/core/dependencyLoader/index.ts --only tools.ciPackages
       - name: verify requested trust boundary
         if: inputs.confirm_external && github.ref_name != github.event.repository.default_branch
         run: |
@@ -238,17 +230,13 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: '24'
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          repository: Kooraseru-Hub/CI-Packages
-          ref: 1ac0212c661c6eaba610404e9bae1ad0db88b65b
-          path: build/external-packages
-          persist-credentials: false
+      - name: load shared CI packages
+        run: node dependencies/packages/core/dependencyLoader/index.ts --only tools.ciPackages
       - name: install storage transport
         run: |
           if ! command -v rclone >/dev/null; then sudo apt-get update && sudo apt-get install -y --no-install-recommends rclone; fi
       - name: resolve organization storage policy
-        run: node build/external-packages/packages/storage/storage.cjs resolve > "$RUNNER_TEMP/storage-policy.json"
+        run: node dependencies/managed/packages/ci-packages/storage/storage.cjs resolve > "$RUNNER_TEMP/storage-policy.json"
       - name: verify current authorized source before mutation
         shell: bash
         env:
@@ -302,12 +290,8 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: '24'
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          repository: Kooraseru-Hub/CI-Packages
-          ref: 1ac0212c661c6eaba610404e9bae1ad0db88b65b
-          path: build/external-packages
-          persist-credentials: false
+      - name: load shared CI packages
+        run: node dependencies/packages/core/dependencyLoader/index.ts --only tools.ciPackages
       - name: verify current authorized source before mutation
         shell: bash
         env:
@@ -357,7 +341,7 @@ jobs:
         with:
           node-version: '24'
       - name: load shared reporting package
-        run: node dependencies/packages/core/dependencyLoader/index.ts --only tools.reporting
+        run: node dependencies/packages/core/dependencyLoader/index.ts --only tools.ciPackages
       - name: render execution report
         env:
           REPORT_RESULTS: ${{ toJSON(needs) }}

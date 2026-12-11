@@ -156,13 +156,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: '24'
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          repository: Kooraseru-Hub/Template
-          ref: e164cdd4ad458d554e8fe15b69160b600b55dd6c
-          path: build/benchmark-template
-          persist-credentials: false
-      - run: node dependencies/packages/core/dependencyLoader/index.ts --only tools.reporting
+      - run: node dependencies/packages/core/dependencyLoader/index.ts --only tools.ciPackages
       - name: Render PR summary using this workflow branch
         env:
           GH_TOKEN: ${{ github.token }}

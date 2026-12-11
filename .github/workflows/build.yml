@@ -49,7 +49,7 @@ jobs:
           name: documentation
           path: build/github/pages
           if-no-files-found: error
-      - uses: Kooraseru-Hub/CI-Packages/packages/documentation/preview@ce2256585575cad6d1d807b8d4291036097e2687
+      - uses: Kooraseru-Hub/CI-Packages/packages/documentation/preview@e0824d21547f2a2583bef6c9251535e76d0faa9a
         id: preview
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         with:
@@ -65,7 +65,7 @@ jobs:
         run: |
           node .github/components/documentation/pages/build/run.cjs
           mv build/github/pages build/github/preview
-      - uses: Kooraseru-Hub/CI-Packages/packages/documentation/preview@ce2256585575cad6d1d807b8d4291036097e2687
+      - uses: Kooraseru-Hub/CI-Packages/packages/documentation/preview@e0824d21547f2a2583bef6c9251535e76d0faa9a
         if: steps.preview.outputs.enabled == 'true'
         with:
           config: config/targets.toml
@@ -91,13 +91,9 @@ jobs:
         with:
           node-version: '24'
       - run: node dependencies/packages/core/dependencyLoader/index.ts --only luau.lute --exec luau.lute --version
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          repository: Kooraseru-Hub/CI-Packages
-          ref: 2b5b4485f526fa39904a99176bcceb07e9971da9
-          path: build/ci-packages
-          persist-credentials: false
+      - name: load shared CI packages
         if: needs.capabilities.outputs.roblox == 'true'
+        run: node dependencies/packages/core/dependencyLoader/index.ts --only tools.ciPackages
       - name: build Roblox model and source archive
         if: needs.capabilities.outputs.roblox == 'true'
         run: bash .github/components/source/build/archive.sh
@@ -116,10 +112,10 @@ jobs:
           name: packages
           path: build/github/packages
           if-no-files-found: error
-      - uses: Kooraseru-Hub/CI-Packages/packages/releases/verify@1339cccda7451615ea5309a55995611068b9364f
+      - uses: Kooraseru-Hub/CI-Packages/packages/releases/verify@e0824d21547f2a2583bef6c9251535e76d0faa9a
         with:
           index: build/github/releases/index.json
-      - uses: Kooraseru-Hub/CI-Packages/packages/releases/publish@1339cccda7451615ea5309a55995611068b9364f
+      - uses: Kooraseru-Hub/CI-Packages/packages/releases/publish@e0824d21547f2a2583bef6c9251535e76d0faa9a
         with:
           index: build/github/releases/index.json
           repository: ${{ github.repository }}
@@ -142,9 +138,9 @@ jobs:
         with:
           node-version: '24'
       - run: node dependencies/packages/core/dependencyLoader/index.ts --only luau.lute --exec luau.lute --version
-      - run: node dependencies/packages/core/dependencyLoader/index.ts --only tools.reporting
+      - run: node dependencies/packages/core/dependencyLoader/index.ts --only tools.ciPackages
       - run: dependencies/managed/bin/lute/lute run .github/components/governance/branches/build/run.luau
-      - uses: Kooraseru-Hub/CI-Packages/packages/repository/branches@1339cccda7451615ea5309a55995611068b9364f
+      - uses: Kooraseru-Hub/CI-Packages/packages/repository/branches@e0824d21547f2a2583bef6c9251535e76d0faa9a
         with:
           directory: build/github/branches
           repository: ${{ github.repository }}
@@ -170,12 +166,8 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: '24'
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          repository: Kooraseru-Hub/CI-Packages
-          ref: 1ac0212c661c6eaba610404e9bae1ad0db88b65b
-          path: build/external-packages
-          persist-credentials: false
+      - name: load shared CI packages
+        run: node dependencies/packages/core/dependencyLoader/index.ts --only tools.ciPackages
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         if: needs.capabilities.outputs.documentation == 'true'
         with:

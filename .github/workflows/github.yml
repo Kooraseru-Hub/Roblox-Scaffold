@@ -56,7 +56,7 @@ jobs:
             echo "::error::Publication authorization is stale. Review the current source and dispatch again."
             exit 1
           fi
-      - uses: Kooraseru-Hub/CI-Packages/packages/releases/publish@1339cccda7451615ea5309a55995611068b9364f
+      - uses: Kooraseru-Hub/CI-Packages/packages/releases/publish@e0824d21547f2a2583bef6c9251535e76d0faa9a
         with:
           index: build/github/releases/index.json
           repository: ${{ github.repository }}
@@ -97,12 +97,6 @@ jobs:
             echo "::error::Publication authorization is stale. Review the current source and dispatch again."
             exit 1
           fi
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          repository: Kooraseru-Hub/Template
-          ref: e164cdd4ad458d554e8fe15b69160b600b55dd6c
-          path: build/benchmark-template
-          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         if: inputs.benchmark_publication != ''
         with:
@@ -113,13 +107,13 @@ jobs:
         env:
           BENCHMARK_PUBLICATION: ${{ inputs.benchmark_publication }}
         run: |
-          component=build/benchmark-template/.github/components/quality/benchmark/stage-homepage.cjs
+          component=.github/components/quality/benchmark/stage-homepage.cjs
           if [[ -n "$BENCHMARK_PUBLICATION" ]]; then
             node "$component" build/published-benchmark
           else
             node "$component"
           fi
-      - uses: Kooraseru-Hub/CI-Packages/packages/repository/branches@1339cccda7451615ea5309a55995611068b9364f
+      - uses: Kooraseru-Hub/CI-Packages/packages/repository/branches@e0824d21547f2a2583bef6c9251535e76d0faa9a
         with:
           directory: build/github/branches
           repository: ${{ github.repository }}
