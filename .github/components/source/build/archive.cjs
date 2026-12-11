@@ -33,7 +33,7 @@ function build(ref = "HEAD", output = "build/artifacts/source", root = process.c
     fs.mkdirSync(directory, { recursive: true });
     const model = path.join(directory, config.name + ".rbxm");
     const zip = path.join(directory, config.name + ".zip");
-    const modelTool = path.resolve(root, process.env.CI_PACKAGES_DIR || "build/ci-packages", "packages/roblox/model.cjs");
+    const modelTool = path.resolve(root, process.env.CI_PACKAGES_DIR || "dependencies/managed/packages/ci-packages", "roblox/model.cjs");
     // Both deliverables originate from the same immutable commit.
     execFileSync(process.execPath, [modelTool, commit, source, model, config.name], { cwd: root, stdio: "inherit" });
     git(["--literal-pathspecs", "archive", "--format=zip", "--output=" + zip, commit, "--", ...files]);
