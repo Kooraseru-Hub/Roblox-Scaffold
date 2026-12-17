@@ -6,7 +6,7 @@ on:
       target:
         description: Operation to run
         type: choice
-        options: [rehearse, releases, branches, pages, storage, roblox, devforum, maintenance-rehearse, labels, milestones, pr, branch, delete-pr, delete-branch, repair-pr-feedback, preview-pr-summary, benchmark, pr-benchmark]
+        options: [rehearse, releases, branches, pages, storage, roblox, devforum, maintenance-rehearse, labels, milestones, pr, branch, delete-pr, delete-branch, repair-pr-feedback, preview-pr-summary, benchmark, pr-benchmark, pr-benchmark-candidate]
         default: rehearse
       revision:
         description: Exact current source SHA for publication, or reviewed candidate SHA for a PR benchmark
@@ -20,7 +20,7 @@ on:
         type: boolean
         default: false
       record:
-        description: External publication record basename
+        description: External publication record basename or candidate Luau harness path under tests
         type: string
       devforum_snapshot:
         description: Approved DevForum snapshot digest
@@ -33,7 +33,7 @@ on:
         description: Branch name for preview or retirement
         type: string
       ci_run:
-        description: Optional PR CI run ID for feedback recovery or summary preview
+        description: Exact-head CI run ID for candidate benchmark or feedback recovery/summary preview
         type: string
       benchmark_run:
         description: Optional prior benchmark run ID for the summary preview
@@ -110,7 +110,7 @@ jobs:
       RCLONE_CLIENT_SECRET: ${{ secrets.RCLONE_CLIENT_SECRET }}
   benchmark-access:
     name: Benchmark Access
-    if: inputs.target == 'pr-benchmark'
+    if: inputs.target == 'pr-benchmark' || (inputs.target == 'pr-benchmark-candidate' && inputs.confirm_external)
     uses: ./.github/workflows/benchmark-access.yml
     permissions:
       actions: read
@@ -119,6 +119,8 @@ jobs:
     with:
       pr: ${{ format('{0}', inputs.pr) }}
       head: ${{ inputs.revision }}
+      ci_run: ${{ inputs.ci_run }}
+      mode: ${{ inputs.target == 'pr-benchmark-candidate' && 'reviewed-candidate' || 'standard' }}
   pr-benchmark:
     name: Paired Roblox benchmark
     needs: benchmark-access
@@ -139,6 +141,76 @@ jobs:
       head: ${{ needs.benchmark-access.outputs.head }}
     secrets:
       ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
+  candidate-benchmark:
+    name: Measure reviewed candidate workload
+    needs: benchmark-access
+    if: inputs.target == 'pr-benchmark-candidate' && inputs.confirm_external && needs.benchmark-access.outputs.allowed == 'true' && github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    environment: roblox-pr-benchmark
+    concurrency:
+      group: roblox-cloud-benchmark
+      queue: max
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    env:
+      CI_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+      BENCHMARK_ADMISSION_MODE: reviewed-candidate
+      BENCHMARK_PR: ${{ inputs.pr }}
+      BENCHMARK_BASE: ${{ needs.benchmark-access.outputs.base }}
+      BENCHMARK_HEAD: ${{ needs.benchmark-access.outputs.head }}
+      BENCHMARK_CI_RUN: ${{ inputs.ci_run }}
+      BENCHMARK_HARNESS: ${{ inputs.record }}
+      BENCHMARK_HEAD_REPOSITORY: ${{ github.repository }}
+      BENCHMARK_BASE_BRANCH: ${{ github.event.repository.default_branch }}
+      BENCHMARK_UNIVERSE: ${{ vars.ROBLOX_PR_BENCHMARK_UNIVERSE }}
+      BENCHMARK_PLACE: ${{ vars.ROBLOX_PR_BENCHMARK_PLACE }}
+      BENCHMARK_VERSION: ${{ vars.ROBLOX_PR_BENCHMARK_VERSION }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24'
+      - name: Verify independent approval and exact candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node .github/components/quality/benchmark/access.cjs require
+          bash .github/components/quality/benchmark/current.sh
+          node .github/components/quality/benchmark/candidate.cjs approval
+          git fetch --no-tags origin "refs/pull/$BENCHMARK_PR/head"
+          test "$(git rev-parse FETCH_HEAD)" = "$BENCHMARK_HEAD"
+      - name: Prepare candidate model without the Roblox credential
+        run: |
+          node dependencies/packages/core/dependencyLoader/index.ts --only tools.ciPackages
+          node .github/components/quality/benchmark/candidate.cjs prepare
+      - name: Recheck current admission before execution
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node .github/components/quality/benchmark/access.cjs require
+          bash .github/components/quality/benchmark/current.sh
+          node .github/components/quality/benchmark/candidate.cjs approval
+      - name: Execute reviewed candidate in disposable private Roblox place
+        env:
+          ROBLOX_PR_BENCHMARK_KEY: ${{ secrets.ROBLOX_PR_BENCHMARK_KEY }}
+          ROBLOX_TEST_CONFIRM: private-dedicated
+          BENCHMARK_REVIEWED_PR: 'true'
+        run: node .github/components/quality/benchmark/candidate.cjs measure
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: candidate-benchmark-pr-${{ inputs.pr }}-${{ needs.benchmark-access.outputs.head }}-${{ github.run_attempt }}
+          path: build/candidate-benchmark/result.json
+          if-no-files-found: error
+          retention-days: 14
   preview-pr-summary:
     name: Preview PR summary without posting
     if: inputs.target == 'preview-pr-summary'

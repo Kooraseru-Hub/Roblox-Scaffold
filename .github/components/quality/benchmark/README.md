@@ -47,3 +47,30 @@ Candidate Luau/fixture bytes are data; candidate Node, shell, workflows and
 configuration must not run on the trusted host. A new benchmark may report
 candidate-only evidence with no fabricated base. Paired metrics require the
 same reviewed harness and equivalent semantics on both revisions.
+
+## Roblox-Scaffold candidate execution
+
+Configure a distinct disposable private root experience with a pinned saved
+version and no production data or service permissions. In the GitHub
+environment `roblox-pr-benchmark`, require independent reviewers and restrict
+deployment to accepted source. Store the read/execute-only, short-lived
+`ROBLOX_PR_BENCHMARK_KEY` there, with environment variables
+`ROBLOX_PR_BENCHMARK_UNIVERSE`, `ROBLOX_PR_BENCHMARK_PLACE` and
+`ROBLOX_PR_BENCHMARK_VERSION`. The approval history check rejects approvals
+from the PR author, dispatcher or rerun actor.
+
+Use Manual → pr-benchmark-candidate on source with the PR number, exact head
+in revision, successful exact-head CI run ID and confirm_external=true.
+Optionally set record to a tracked tests/... .luau harness path; otherwise
+the accepted config's harness path is used. The candidate harness exposes
+Run(subject, trial) and must be self-contained or resolve dependencies within
+the injected candidate subject. Return stable finite nonnegative numeric
+metrics (up to 256 lowercase IDs, with units in IDs). The accepted config's
+pairs field determines 2–16 isolated tasks. Candidate config is ignored.
+
+Preparation uses no Roblox credential. The trusted executor rechecks the
+exact pair and approval before execution, validates structured results and
+retains candidate-only JSON plus a median table in the Actions summary.
+No saved versions are uploaded or invented baseline/regression verdicts
+reported. Automatic paired execution remains separate. Live verification
+and PR interactive report integration are follow-up work.
