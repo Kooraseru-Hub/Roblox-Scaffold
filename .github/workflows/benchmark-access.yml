@@ -11,6 +11,10 @@ on:
       ci_run:
         type: string
         default: ''
+      mode:
+        description: Standard admission or explicit reviewed-candidate admission
+        type: string
+        default: standard
     outputs:
       allowed:
         description: True when GitHub authorizes the exact benchmark pair
@@ -53,4 +57,5 @@ jobs:
           PR: ${{ inputs.pr }}
           HEAD_SHA: ${{ inputs.head }}
           CI_RUN: ${{ inputs.ci_run }}
+          BENCHMARK_ADMISSION_MODE: ${{ inputs.mode }}
         run: node .github/components/quality/benchmark/access.cjs

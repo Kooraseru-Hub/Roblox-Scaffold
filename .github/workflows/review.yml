@@ -2,9 +2,14 @@ name: PR Follow-up
 run-name: "PR feedback · ${{ github.event.workflow_run.display_title }}"
 on:
   workflow_run:
-    workflows: [CI, PR-Update, Pull Request]
-    types: [in_progress, completed]
+    workflows: [Pull Request]
+    # Only lifecycle boundaries; in_progress can be delivered repeatedly.
+    types: [requested, completed]
 permissions: {}
+# Coalesce queued deliveries without interrupting active publication.
+concurrency:
+  group: pr-feedback-${{ github.event_name == 'workflow_run' && format('{0}-{1}-{2}', github.event.workflow_run.id, github.event.workflow_run.run_attempt, github.event.action) || format('manual-{0}', github.run_id) }}
+  cancel-in-progress: false
 env:
   CLOUDFLARE_PAGES_PROJECT: ${{ vars.CLOUDFLARE_PAGES_PROJECT }}
 jobs:

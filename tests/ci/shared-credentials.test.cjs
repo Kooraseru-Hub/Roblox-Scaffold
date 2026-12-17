@@ -56,7 +56,9 @@ test("the workflow entry points match the four lifecycles",()=>{
  assert.match(ci,/name: CI Required/);
  assert.match(ci,/name: Code Warnings/);
  assert.doesNotMatch(ci,/pull_request_target:|secrets\./);
- assert.match(review,/workflows: \[CI, PR-Update, Pull Request\]/);
+ assert.match(review,/workflows: \[Pull Request\]/);
+ assert.match(review,/types: \[requested, completed\]/);
+ assert.doesNotMatch(review,/types:.*in_progress/);
  assert.match(review,/resolve\.cjs closed/);
  assert.doesNotMatch(review,/pull_request_target:/);
  assert.match(review,/retire-benchmark-artifacts:\s*\n[\s\S]*?needs: resolve-closure/);

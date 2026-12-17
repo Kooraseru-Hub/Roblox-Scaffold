@@ -21,7 +21,9 @@ function resolve(event, mode, get = api, repository = process.env.GITHUB_REPOSIT
   const signal = event.workflow_run;
   const base = "repos/" + repository;
   const file = "ci.yml";
-  const pending = mode === "open" && ["requested", "in_progress"].includes(event.action);
+  // Ignore obsolete progress notifications even if an older delivery is queued.
+  if (event.action === "in_progress") return null;
+  const pending = mode === "open" && event.action === "requested";
   if ((!pending && event.action !== "completed") || event.repository?.full_name !== repository ||
       !id(event.repository?.id) || !id(signal?.id) || !id(signal?.run_attempt))
     throw new Error("Invalid workflow completion event");

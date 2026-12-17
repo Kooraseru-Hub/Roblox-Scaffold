@@ -40,8 +40,11 @@ function reviews(rows, author, hasRole) {
 }
 
 function decide(request, read) {
-    const {repo, ref, branch, event, pr, base, head, ci, runId, attempt} = request;
+    const {repo, ref, branch, event, pr, base, head, ci, runId, attempt, mode = "standard"} = request;
     const manual = event === "workflow_dispatch";
+    const candidate = mode === "reviewed-candidate";
+    if (mode !== "standard" && !candidate) return deny("Unknown benchmark admission mode.");
+    if (candidate && !manual) return deny("Candidate benchmark definitions require an explicit manual request.");
     if (!/^[a-z0-9_.-]+\/[a-z0-9_.-]+$/i.test(repo) || !branch ||
         ref !== "refs/heads/" + branch || !id.test(pr) || !sha.test(base) || !sha.test(head) ||
         base === head || (!manual && event !== "workflow_run")) return deny("Expected a current PR and exact head on the accepted branch.");
@@ -66,7 +69,8 @@ function decide(request, read) {
             String(run.run_attempt) !== attempt || !hasRole(run.actor, "write") ||
             !hasRole(run.triggering_actor ?? (attempt === "1" ? run.actor : null), "write"))
             return deny("Manual benchmarks require Write or higher for the dispatcher and any rerun actor.");
-    } else {
+    }
+    if (!manual || candidate) {
         if (!id.test(ci)) return deny("No qualifying Pull Request CI run.");
         const run = read(root + "/actions/runs/" + ci);
         if (run?.event !== "pull_request" || run.path !== ".github/workflows/ci.yml" ||
@@ -86,18 +90,26 @@ function decide(request, read) {
             return deny("An eligible reviewer requested changes.");
         const reviewed = latest.some(review => review.state === "APPROVED" && review.commit_id === head);
         const own = run.actor?.id === pull.user?.id && hasRole(run.actor, "triage");
-        if (!reviewed && !own) return deny("Automatic benchmarks require a Triage-or-higher author or exact-head reviewer.");
+        if (!manual && !reviewed && !own) return deny("Automatic benchmarks require a Triage-or-higher author or exact-head reviewer.");
     }
 
     // Compare the immutable pair, not a mutable PR file listing. GitHub caps this list at 300.
     const files = read(root + "/compare/" + base + "..." + head + "?per_page=1")?.files;
+    // The reviewed candidate executor must ignore candidate configuration entirely.
+    // Permit only an in-place modification of the conventional measurement config
+    // as inert data; never authorize renames, workflow changes or dependency changes.
+    const blocked = file => {
+        if (candidate && file.filename === "config/benchmarks.json" &&
+            file.status === "modified" && file.previous_filename === undefined) return false;
+        return [file.filename, file.previous_filename].some(path => typeof path === "string" && protectedPath(path));
+    };
     if (!Array.isArray(files) || files.length === 0 || files.length >= 300 ||
         files.some(file => typeof file.filename !== "string" ||
-            (file.status === "renamed" && typeof file.previous_filename !== "string") ||
-            [file.filename, file.previous_filename].some(path => typeof path === "string" && protectedPath(path))))
+            (file.status === "renamed" && typeof file.previous_filename !== "string") || blocked(file)))
         return deny("Accept workflow, configuration, and CI dependency changes on source first; the exact file list must be complete.");
     if (!rightPair(read(pullPath)) || !currentBase()) return deny("Source or PR head changed during the check.");
-    return allow(manual ? "The manual actors have Write or higher." :
+    return allow(candidate ? "Exact-head CI passed and manual actors have Write or higher; protected execution review is still required." :
+        manual ? "The manual actors have Write or higher." :
         "The PR author or exact-head reviewer has Triage or higher.", base, head);
 }
 
@@ -115,7 +127,7 @@ function main(env = process.env) {
             event: env.GITHUB_EVENT_NAME, pr: requirePair ? env.BENCHMARK_PR : env.PR, base: env.GITHUB_SHA,
             head: requirePair ? env.BENCHMARK_HEAD : env.HEAD_SHA,
             ci: requirePair ? env.BENCHMARK_CI_RUN : env.CI_RUN,
-            runId: env.GITHUB_RUN_ID, attempt: env.GITHUB_RUN_ATTEMPT}, gh);
+            runId: env.GITHUB_RUN_ID, attempt: env.GITHUB_RUN_ATTEMPT, mode: env.BENCHMARK_ADMISSION_MODE || "standard"}, gh);
     } catch {
         result = deny("GitHub could not verify PR state or repository roles. No benchmark was authorized.");
     }

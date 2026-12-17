@@ -2,6 +2,8 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { resolve } = require("../../.github/components/quality/code-review/resolve.cjs");
+const fs = require("node:fs");
+const path = require("node:path");
 const repo = "Example/Project", sha = "a".repeat(40);
 function fixture({ fork = false, closed = false, stale = false, wrongWorkflow = false, merged = false, pending = false, completed = false, runClosed = closed, wrongNumber = false } = {}) {
   const head = { id: fork ? 2 : 1, full_name: fork ? "Other/Project" : repo };
@@ -48,4 +50,21 @@ test("pending notifications resolve current PRs but never regress completed runs
   assert.equal(fixture({ pending: true })().pr, "42");
   assert.equal(fixture({ pending: true, stale: true })(), null);
   assert.equal(fixture({ pending: true, completed: true })(), null);
+});
+
+test("feedback subscribes only to lifecycle boundaries, scoped to the exact CI workflow", () => {
+  const source = fs.readFileSync(path.resolve(__dirname, "../../.github/workflows/review.yml"), "utf8");
+  assert.match(source, /workflows: \[Pull Request\]/);
+  assert.match(source, /types: \[requested, completed\]/);
+  assert.doesNotMatch(source, /types:.*in_progress/);
+  assert.match(source, /group: pr-feedback-.*workflow_run\.id.*workflow_run\.run_attempt.*github\.event\.action/);
+  const intake = source.split("\nconcurrency:\n")[1].split("\nenv:")[0];
+  assert.match(intake, /cancel-in-progress: false/);
+  assert.doesNotMatch(intake, /queue: max/);
+});
+
+test("repeated progress notifications cannot resolve feedback or call the API", () => {
+  const event = { action: "in_progress" };
+  for (const mode of ["open", "closed"])
+    assert.equal(resolve(event, mode, () => { throw Error("unexpected API call"); }, repo), null);
 });

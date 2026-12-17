@@ -75,3 +75,34 @@ test("benchmark admission uses the accepted ref when PR base metadata lags", () 
     assert.equal(decide(dispatch,read({pr:cached,role:"write"})).allowed,true);
     assert.equal(decide(dispatch,read({pr:cached,role:"triage"})).allowed,false);
 });
+
+test("candidate benchmark admission requires manual Write, exact-head green CI and no outstanding changes request", () => {
+    const candidate = {...dispatch, mode: "reviewed-candidate"};
+    assert.equal(decide(candidate, read({role:"write"})).allowed, true);
+    assert.equal(decide(candidate, read({role:"triage"})).allowed, false);
+    assert.equal(decide({...candidate, ci:""}, read({role:"write"})).allowed, false);
+    assert.equal(decide(candidate, read({role:"write", jobs:jobs.slice(0,1)})).allowed, false);
+    assert.equal(decide(candidate, read({role:"write", run:{...run,head_sha:base}})).allowed, false);
+    assert.equal(decide(candidate, read({role:"write", reviews:[{...approval,state:"CHANGES_REQUESTED"}]})).allowed, false);
+    assert.equal(decide({...env,mode:"reviewed-candidate"}, read({role:"write"})).allowed, false);
+    assert.equal(decide({...candidate,mode:"unknown"}, read({role:"write"})).allowed, false);
+});
+
+test("only reviewed candidate admission tolerates an inert in-place measurement config change", () => {
+    const candidate = {...dispatch, mode:"reviewed-candidate"};
+    const files = [{filename:"tests/network/benchmarks/SerializationMatrix.luau",status:"modified"},
+        {filename:"config/benchmarks.json",status:"modified"}];
+    assert.equal(decide(candidate, read({role:"write",files})).allowed, true);
+    assert.equal(decide(dispatch, read({role:"write",files})).allowed, false);
+    assert.equal(decide(env, read({files})).allowed, false);
+    for (const file of [
+        {filename:"config/benchmarks.json",status:"added"},
+        {filename:"config/benchmarks.json",status:"removed"},
+        {filename:"config/benchmarks.json",status:"renamed",previous_filename:".github/workflows/ci.yml"},
+        {filename:"tests/example.luau",status:"renamed",previous_filename:"config/benchmarks.json"},
+        {filename:"config/pr-benchmark.json",status:"modified"},
+        {filename:".github/workflows/ci.yml",status:"modified"},
+        {filename:"dependencies/dependencies.lock",status:"modified"},
+        {filename:"CODEOWNERS",status:"modified"}
+    ]) assert.equal(decide(candidate,read({role:"write",files:[file]})).allowed,false);
+});
