@@ -1,19 +1,19 @@
 {
   "version": 1,
-  "head": "44c118cc96d41a8e52d14220e8acfb3c1efd3e02",
-  "run": "48735110333",
+  "head": "edad627374f96595bbc196b14de6ee179e88688a",
+  "run": "50129989018",
   "attempt": "1",
   "repository": "Kooraseru-Hub/Roblox-Scaffold",
   "files": {
     "result.json": {
-      "key": "benchmarks/attempts/44c118cc96d41a8e52d14220e8acfb3c1efd3e02/48735110333-1/c682ba0bb80697a34f0dd50d41d6a6a494871a2095a3fc55b29a2c42d251766c/result.json",
-      "sha256": "c682ba0bb80697a34f0dd50d41d6a6a494871a2095a3fc55b29a2c42d251766c",
-      "bytes": 1716
+      "key": "benchmarks/attempts/edad627374f96595bbc196b14de6ee179e88688a/50129989018-1/e9e149d9a38af2ae1038c8ea2ddcdb3cc94ec756566d5ea2cdafe23c43708b7d/result.json",
+      "sha256": "e9e149d9a38af2ae1038c8ea2ddcdb3cc94ec756566d5ea2cdafe23c43708b7d",
+      "bytes": 1717
     },
     "comparison.svg": {
-      "key": "benchmarks/attempts/44c118cc96d41a8e52d14220e8acfb3c1efd3e02/48735110333-1/c74876a845ccba5887f7be26de25c8f44fe0f1d5b36c7b344e98bd6a2092e354/comparison.svg",
-      "sha256": "c74876a845ccba5887f7be26de25c8f44fe0f1d5b36c7b344e98bd6a2092e354",
-      "bytes": 6672
+      "key": "benchmarks/attempts/edad627374f96595bbc196b14de6ee179e88688a/50129989018-1/5d799717d4c169f86c952150a1d4b4ce5b4d269e52dc38f6b8766d346ab6d2b1/comparison.svg",
+      "sha256": "5d799717d4c169f86c952150a1d4b4ce5b4d269e52dc38f6b8766d346ab6d2b1",
+      "bytes": 6673
     }
   }
 }
