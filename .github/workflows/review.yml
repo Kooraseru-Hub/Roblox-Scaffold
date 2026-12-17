@@ -2,9 +2,14 @@ name: PR Follow-up
 run-name: "PR feedback · ${{ github.event.workflow_run.display_title }}"
 on:
   workflow_run:
-    workflows: [CI, PR-Update, Pull Request]
-    types: [in_progress, completed]
+    workflows: [Pull Request]
+    # Only lifecycle boundaries; in_progress can be delivered repeatedly.
+    types: [requested, completed]
 permissions: {}
+# Coalesce queued deliveries without interrupting active publication.
+concurrency:
+  group: pr-feedback-${{ github.event_name == 'workflow_run' && format('{0}-{1}-{2}', github.event.workflow_run.id, github.event.workflow_run.run_attempt, github.event.action) || format('manual-{0}', github.run_id) }}
+  cancel-in-progress: false
 env:
   CLOUDFLARE_PAGES_PROJECT: ${{ vars.CLOUDFLARE_PAGES_PROJECT }}
 jobs:
@@ -93,7 +98,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: '24'
-      - uses: Kooraseru-Hub/CI-Packages/packages/documentation/preview@e0824d21547f2a2583bef6c9251535e76d0faa9a
+      - uses: Kooraseru-Hub/CI-Packages/packages/documentation/preview@70da44fb89784b9e85b87d91d954206854040cfe
         id: preview-settings
         with:
           mode: build-settings
@@ -307,7 +312,7 @@ jobs:
           client-id: ${{ vars.APP_CLIENT_ID || vars.APP_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
           permission-pull-requests: write
-      - uses: Kooraseru-Hub/CI-Packages/packages/documentation/preview@e0824d21547f2a2583bef6c9251535e76d0faa9a
+      - uses: Kooraseru-Hub/CI-Packages/packages/documentation/preview@70da44fb89784b9e85b87d91d954206854040cfe
         if: needs.resolve-closure.outputs.pr != ''
         with:
           mode: retire

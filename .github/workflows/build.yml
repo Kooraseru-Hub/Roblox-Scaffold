@@ -49,7 +49,7 @@ jobs:
           name: documentation
           path: build/github/pages
           if-no-files-found: error
-      - uses: Kooraseru-Hub/CI-Packages/packages/documentation/preview@e0824d21547f2a2583bef6c9251535e76d0faa9a
+      - uses: Kooraseru-Hub/CI-Packages/packages/documentation/preview@70da44fb89784b9e85b87d91d954206854040cfe
         id: preview
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         with:
@@ -65,7 +65,7 @@ jobs:
         run: |
           node .github/components/documentation/pages/build/run.cjs
           mv build/github/pages build/github/preview
-      - uses: Kooraseru-Hub/CI-Packages/packages/documentation/preview@e0824d21547f2a2583bef6c9251535e76d0faa9a
+      - uses: Kooraseru-Hub/CI-Packages/packages/documentation/preview@70da44fb89784b9e85b87d91d954206854040cfe
         if: steps.preview.outputs.enabled == 'true'
         with:
           config: config/targets.toml
@@ -112,10 +112,10 @@ jobs:
           name: packages
           path: build/github/packages
           if-no-files-found: error
-      - uses: Kooraseru-Hub/CI-Packages/packages/releases/verify@e0824d21547f2a2583bef6c9251535e76d0faa9a
+      - uses: Kooraseru-Hub/CI-Packages/packages/releases/verify@70da44fb89784b9e85b87d91d954206854040cfe
         with:
           index: build/github/releases/index.json
-      - uses: Kooraseru-Hub/CI-Packages/packages/releases/publish@e0824d21547f2a2583bef6c9251535e76d0faa9a
+      - uses: Kooraseru-Hub/CI-Packages/packages/releases/publish@70da44fb89784b9e85b87d91d954206854040cfe
         with:
           index: build/github/releases/index.json
           repository: ${{ github.repository }}
@@ -140,7 +140,7 @@ jobs:
       - run: node dependencies/packages/core/dependencyLoader/index.ts --only luau.lute --exec luau.lute --version
       - run: node dependencies/packages/core/dependencyLoader/index.ts --only tools.ciPackages
       - run: dependencies/managed/bin/lute/lute run .github/components/governance/branches/build/run.luau
-      - uses: Kooraseru-Hub/CI-Packages/packages/repository/branches@e0824d21547f2a2583bef6c9251535e76d0faa9a
+      - uses: Kooraseru-Hub/CI-Packages/packages/repository/branches@70da44fb89784b9e85b87d91d954206854040cfe
         with:
           directory: build/github/branches
           repository: ${{ github.repository }}
